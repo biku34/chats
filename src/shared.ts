@@ -40,16 +40,34 @@ export const objectId = z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid id');
 const email = z.string().trim().toLowerCase().email().max(200);
 const name = z.string().trim().min(1, 'Required').max(80);
 
+const newPassword = z.string().min(8, 'Use at least 8 characters').max(72);
 export const registerSchema = z.object({
   name,
   email,
-  password: z.string().min(8, 'Use at least 8 characters').max(72),
+  password: newPassword,
+  /** Invitation token, needed to join a company domain that already has accounts. */
+  invite: z.string().max(200).optional(),
 });
+export const changePasswordSchema = z.object({ currentPassword: z.string().min(1).max(72), newPassword });
 export const loginSchema = z.object({ email, password: z.string().min(1).max(72) });
 
 export const createWorkspaceSchema = z.object({ name });
 export const inviteSchema = z.object({ email, role: z.enum(['admin', 'member', 'viewer']) });
 export const updateMemberSchema = z.object({ role: z.enum(ROLES) });
+
+export const addMemberSchema = z.object({ userId: objectId, role: z.enum(['admin', 'member', 'viewer']) });
+export const createTeammateSchema = z.object({ name, email, role: z.enum(['admin', 'member', 'viewer']) });
+
+/** Shared mail providers are not companies, so their users never see each other. */
+const PUBLIC_DOMAINS = new Set([
+  'gmail.com', 'googlemail.com', 'yahoo.com', 'yahoo.co.in', 'outlook.com', 'hotmail.com', 'live.com', 'msn.com',
+  'icloud.com', 'me.com', 'aol.com', 'proton.me', 'protonmail.com', 'zoho.com', 'yandex.com', 'mail.com',
+  'gmx.com', 'rediffmail.com',
+]);
+export const companyDomain = (address: string) => {
+  const domain = address.split('@')[1]?.toLowerCase() ?? '';
+  return domain && !PUBLIC_DOMAINS.has(domain) ? domain : null;
+};
 
 export const projectKey = z
   .string()
@@ -75,6 +93,14 @@ export const mediaSchema = z.object({
 });
 export type MediaInput = z.infer<typeof mediaSchema>;
 
+/** An attachment noted on a ticket while media storage is not connected; no file is stored. */
+export const placeholderSchema = z.object({
+  kind: z.enum(['image', 'audio']),
+  name: z.string().trim().min(1).max(120),
+  duration: z.number().min(0).max(LIMITS.voiceSeconds + 2).optional(),
+});
+export type Placeholder = z.infer<typeof placeholderSchema>;
+
 const taskFields = {
   title: z.string().trim().min(1, 'Title is required').max(LIMITS.title),
   description: z.string().max(LIMITS.description),
@@ -85,6 +111,7 @@ const taskFields = {
   dueDate: z.string().datetime().nullable(),
   images: z.array(mediaSchema).max(LIMITS.images),
   voiceNote: mediaSchema.nullable(),
+  placeholders: z.array(placeholderSchema).max(LIMITS.images + 1),
 };
 
 export const createTaskSchema = z.object({
@@ -97,6 +124,7 @@ export const createTaskSchema = z.object({
   dueDate: taskFields.dueDate.default(null),
   images: taskFields.images.default([]),
   voiceNote: taskFields.voiceNote.default(null),
+  placeholders: taskFields.placeholders.default([]),
 });
 export type CreateTaskInput = z.input<typeof createTaskSchema>;
 export type CreateTaskData = z.output<typeof createTaskSchema>;
@@ -144,6 +172,9 @@ export const readNotificationsSchema = z.object({ ids: z.array(objectId).max(200
 // ---------- Response shapes ----------
 export interface UserDto { id: string; name: string; email: string }
 export interface WorkspaceDto { id: string; name: string; slug: string; role: Role }
+export interface DirectoryDto {
+  domain: string | null; people: { userId: string; name: string; email: string; member: boolean }[];
+}
 export interface MemberDto { userId: string; name: string; email: string; role: Role }
 export interface StatusDto { id: string; name: string; order: number }
 export interface ProjectDto {
@@ -156,7 +187,7 @@ export interface TaskDto {
   id: string; projectId: string; workspaceId: string; key: string; title: string; description: string;
   priority: Priority; status: string; order: number; assignees: string[]; labels: string[];
   dueDate: string | null; reporterId: string; images: MediaDto[]; voiceNote: MediaDto | null;
-  commentCount: number; archived: boolean; createdAt: string; updatedAt: string;
+  placeholders: Placeholder[]; commentCount: number; archived: boolean; createdAt: string; updatedAt: string;
 }
 export interface MessageDto {
   id: string; taskId: string; sender: { id: string; name: string }; type: 'text' | 'image' | 'voice' | 'system';

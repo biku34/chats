@@ -39,9 +39,9 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={client}>
       <ToastContext.Provider value={toast}>
         {children}
-        <div aria-live="polite" className="pointer-events-none fixed inset-x-3 bottom-3 z-50 flex flex-col items-end gap-2">
+        <div aria-live="polite" className="pointer-events-none fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] z-50 flex flex-col items-center gap-2 sm:items-end">
           {toasts.map((t) => (
-            <div key={t.id} className="card max-w-sm px-4 py-2 text-sm shadow-lg">{t.message}</div>
+            <div key={t.id} className="max-w-sm animate-rise rounded-xl border border-line bg-raised px-4 py-2.5 text-[13px] font-medium shadow-lift">{t.message}</div>
           ))}
         </div>
       </ToastContext.Provider>

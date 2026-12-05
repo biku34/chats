@@ -3,10 +3,12 @@ import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/r
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { IMAGE_MIME, LIMITS, type MemberDto, type MessageDto, type SendMessageInput } from '@/shared';
 import { api, errorText } from '@/lib/api';
-import { when } from '@/lib/format';
+import { time, when } from '@/lib/format';
+import { useUploadsReady } from '@/lib/queries';
 import { useLiveEvents } from '@/lib/realtime';
 import { imageProblem, upload } from '@/lib/uploads';
 import { AudioPlayer, VoiceRecorder, type Recording } from './audio';
+import { Icon } from './icons';
 import { ImageGrid } from './images';
 import { useToast } from './providers';
 import { Avatar, ErrorNote, Loading } from './ui';
@@ -93,7 +95,7 @@ export function Thread({ taskId, workspaceId, members, meId, isAdmin, canComment
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   return (
-    <section aria-label="Thread" className="card flex h-[75vh] min-h-96 flex-col">
+    <section aria-label="Thread" className="flex h-full min-h-0 flex-col">
       <div
         ref={scroller}
         onScroll={(e) => {
@@ -101,17 +103,17 @@ export function Thread({ taskId, workspaceId, members, meId, isAdmin, canComment
           stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
           fromBottom.current = el.scrollHeight - el.scrollTop;
         }}
-        className="flex-1 space-y-3 overflow-y-auto p-3"
+        className="backdrop-dots flex-1 space-y-3 overflow-y-auto overscroll-contain p-3"
       >
         <div ref={top} />
         {query.isLoading && <Loading />}
         <ErrorNote>{query.error && errorText(query.error)}</ErrorNote>
         {isFetchingNextPage && <p className="text-center text-xs text-muted">Loading older messages…</p>}
-        {query.data && !messages.length && !pending.length && <p className="text-center text-sm text-muted">No messages yet. Start the conversation.</p>}
+        {query.data && !messages.length && !pending.length && <p className="py-10 text-center text-[13px] text-muted">No messages yet. Start the conversation.</p>}
         <ol aria-live="polite" className="space-y-3">
           {messages.map((m) => <Message key={m.id} message={m} members={members} meId={meId} isAdmin={isAdmin && canComment} canComment={canComment} merge={merge} />)}
           {pending.map((p) => (
-            <li key={p.id} className="ml-8 rounded-md border border-dashed border-line p-2 text-sm">
+            <li key={p.id} className="ml-auto max-w-[85%] animate-rise rounded-2xl rounded-br-md border border-dashed border-line bg-mine px-3 py-2 text-sm">
               <p className="whitespace-pre-wrap break-words text-muted">{p.label}</p>
               {p.failed ? (
                 <p role="alert" className="mt-1 flex flex-wrap items-center gap-2 text-xs text-red-700 dark:text-red-400">
@@ -126,7 +128,7 @@ export function Thread({ taskId, workspaceId, members, meId, isAdmin, canComment
       </div>
       {canComment
         ? <Composer workspaceId={workspaceId} members={members} meId={meId} queue={(label, build) => { stick.current = true; queue(label, build); }} />
-        : <p className="border-t border-line p-3 text-sm text-muted">You have read-only access.</p>}
+        : <p className="border-t border-line p-3 text-center text-[13px] text-muted">You have read-only access.</p>}
     </section>
   );
 }
@@ -139,7 +141,7 @@ function Message({ message: m, members, meId, isAdmin, canComment, merge }: {
   const mine = m.sender.id === meId && canComment;
 
   if (m.type === 'system') {
-    return <li className="text-center text-xs text-muted">{m.sender.name} · {m.text} · {when(m.createdAt)}</li>;
+    return <li className="flex justify-center"><span title={when(m.createdAt)} className="rounded-full border border-line bg-raised px-3 py-1 text-center text-[11px] text-muted">{m.sender.name} · {m.text} · {time(m.createdAt)}</span></li>;
   }
 
   async function save(e: FormEvent) {
@@ -162,28 +164,30 @@ function Message({ message: m, members, meId, isAdmin, canComment, merge }: {
     ? m.text.split(new RegExp(`(${mentioned.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`))
     : [m.text];
 
+  const own = m.sender.id === meId;
   return (
-    <li className="group flex gap-2">
-      <Avatar name={m.sender.name} />
-      <div className="min-w-0 flex-1">
-        <p className="text-xs text-muted">
-          <b className="text-fg">{m.sender.name}</b> · {when(m.createdAt)}{m.editedAt && !m.deletedAt && ' · edited'}
-          {!m.deletedAt && (mine || isAdmin) && (
-            <span className="ml-2 inline-flex gap-2 sm:opacity-0 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
-              {mine && m.type === 'text' && <button className="underline" onClick={() => setDraft(m.text)}>Edit</button>}
-              <button className="underline" onClick={() => void remove()}>Delete</button>
-            </span>
-          )}
-        </p>
-        {m.deletedAt ? <p className="text-sm italic text-muted">Message deleted</p>
-          : draft !== null ? (
-            <form onSubmit={save} className="flex gap-2">
-              <input autoFocus aria-label="Edit message" className="field" value={draft} maxLength={LIMITS.message} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === 'Escape' && setDraft(null)} />
-              <button className="btn btn-primary" disabled={!draft.trim()}>Save</button>
-            </form>
-          ) : m.type === 'image' && m.image ? <ImageGrid images={[m.image]} />
-            : m.type === 'voice' && m.voice ? <AudioPlayer src={m.voice.url} duration={m.voice.duration} />
-              : <p className="whitespace-pre-wrap break-words text-sm">{parts.map((s, i) => mentioned.includes(s) ? <b key={i} className="text-accent">{s}</b> : s)}</p>}
+    <li className={`group flex animate-rise items-end gap-2 ${own ? 'flex-row-reverse' : ''}`}>
+      {!own && <Avatar name={m.sender.name} size="sm" />}
+      <div className={`flex min-w-0 max-w-[85%] flex-col ${own ? 'items-end' : 'items-start'} ${draft !== null ? 'w-[85%]' : ''}`}>
+        <div className={`max-w-full rounded-2xl border border-line px-3 py-2 shadow-soft ${own ? 'rounded-br-md bg-mine' : 'rounded-bl-md bg-raised'} ${draft !== null ? 'w-full' : ''}`}>
+          {!own && <p className="mb-0.5 text-xs font-semibold text-accent">{m.sender.name}</p>}
+          {m.deletedAt ? <p className="text-[13px] italic text-muted">Message deleted</p>
+            : draft !== null ? (
+              <form onSubmit={save} className="flex gap-2">
+                <input autoFocus aria-label="Edit message" className="field" value={draft} maxLength={LIMITS.message} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDraft(null); } }} />
+                <button className="btn btn-primary" disabled={!draft.trim()}>Save</button>
+              </form>
+            ) : m.type === 'image' && m.image ? <ImageGrid images={[m.image]} />
+              : m.type === 'voice' && m.voice ? <div className="w-60 max-w-full"><AudioPlayer src={m.voice.url} duration={m.voice.duration} /></div>
+                : <p className="whitespace-pre-wrap break-words text-sm">{parts.map((s, i) => mentioned.includes(s) ? <b key={i} className="font-semibold text-accent">{s}</b> : s)}</p>}
+          <p className="mt-0.5 text-right text-[10px] text-faint" title={when(m.createdAt)}>{m.editedAt && !m.deletedAt && 'edited · '}{time(m.createdAt)}</p>
+        </div>
+        {!m.deletedAt && (mine || isAdmin) && (
+          <span className="mt-0.5 flex gap-3 px-1 text-[11px] font-medium text-muted transition-opacity pointer-fine:h-0 pointer-fine:opacity-0 pointer-fine:group-focus-within:h-auto pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:h-auto pointer-fine:group-hover:opacity-100">
+            {mine && m.type === 'text' && <button type="button" className="py-1 hover:text-fg" onClick={() => setDraft(m.text)}>Edit</button>}
+            <button type="button" className="py-1 hover:text-red-600" onClick={() => void remove()}>Delete</button>
+          </span>
+        )}
       </div>
     </li>
   );
@@ -193,6 +197,7 @@ function Composer({ workspaceId, members, meId, queue }: {
   workspaceId: string; members: MemberDto[]; meId: string; queue: (label: string, build: () => Promise<SendMessageInput>) => void;
 }) {
   const toast = useToast();
+  const ready = useUploadsReady();
   const [text, setText] = useState('');
   const [recording, setRecording] = useState(false);
   const [voice, setVoice] = useState<Recording | null>(null);
@@ -213,44 +218,50 @@ function Composer({ workspaceId, members, meId, queue }: {
   }
 
   return (
-    <div className="space-y-2 border-t border-line p-2">
+    <div className="safe-bottom space-y-2 border-t border-line bg-panel p-2.5">
       {suggestions.length > 0 && (
         <div className="flex flex-wrap gap-1" aria-label="Mention suggestions">
-          {suggestions.map((m) => <button key={m.userId} className="btn px-2 py-0.5 text-xs" onClick={() => mention(m.name)}>@{m.name}</button>)}
+          {suggestions.map((m) => <button key={m.userId} type="button" className="chip animate-pop" onClick={() => mention(m.name)}>@{m.name}</button>)}
         </div>
       )}
       {recording && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex animate-rise flex-wrap items-center gap-2">
           <VoiceRecorder value={voice} onChange={setVoice} />
           {voice && (
-            <button className="btn btn-primary" onClick={() => {
+            <button type="button" className="btn btn-primary" onClick={() => {
               const clip = voice;
-              queue('🎙 Voice note', async () => ({ type: 'voice', voice: await upload(workspaceId, 'audio', clip.blob, clip.duration) }));
+              queue('Voice note', async () => ({ type: 'voice', voice: await upload(workspaceId, 'audio', clip.blob, clip.duration) }));
               setVoice(null);
               setRecording(false);
             }}>Send voice note</button>
           )}
         </div>
       )}
-      <div className="flex items-end gap-2">
-        <label className="btn cursor-pointer px-2 focus-within:outline-2" title="Send images">
-          🖼<span className="sr-only">Send images</span>
-          <input type="file" multiple accept={IMAGE_MIME.join(',')} className="sr-only" onChange={(e) => {
-            for (const file of [...(e.target.files ?? [])].slice(0, LIMITS.images)) {
-              const problem = imageProblem(file);
-              if (problem) toast(problem);
-              else queue(`🖼 ${file.name}`, async () => ({ type: 'image', image: await upload(workspaceId, 'image', file) }));
-            }
-            e.target.value = '';
-          }} />
-        </label>
-        <button className="btn px-2" aria-label="Voice message" aria-pressed={recording} onClick={() => { setRecording(!recording); setVoice(null); }}>🎙</button>
+      <div className="flex items-end gap-1.5">
+        {ready ? (
+          <>
+            <label className="btn btn-ghost btn-icon cursor-pointer focus-within:outline-2" title="Send images">
+              <Icon name="image" size={18} /><span className="sr-only">Send images</span>
+              <input type="file" multiple accept={IMAGE_MIME.join(',')} className="sr-only" onChange={(e) => {
+                for (const file of [...(e.target.files ?? [])].slice(0, LIMITS.images)) {
+                  const problem = imageProblem(file);
+                  if (problem) toast(problem);
+                  else queue(`Photo: ${file.name}`, async () => ({ type: 'image', image: await upload(workspaceId, 'image', file) }));
+                }
+                e.target.value = '';
+              }} />
+            </label>
+            <button type="button" className="btn btn-ghost btn-icon" aria-label="Voice message" aria-pressed={recording} onClick={() => { setRecording(!recording); setVoice(null); }}><Icon name="mic" size={18} /></button>
+          </>
+        ) : (
+          <button type="button" className="btn btn-ghost btn-icon opacity-50" aria-label="Photos and voice messages" onClick={() => toast('Photos and voice messages switch on once media storage is connected')}><Icon name="image" size={18} /></button>
+        )}
         <textarea
-          ref={input} rows={1} className="field max-h-32 min-h-9 resize-y" aria-label="Message" placeholder="Message… use @ to mention"
+          ref={input} rows={1} className="field max-h-32 resize-none rounded-2xl [field-sizing:content]" aria-label="Message" placeholder="Message… @ to mention"
           maxLength={LIMITS.message} value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}
         />
-        <button className="btn btn-primary" disabled={!text.trim()} onClick={send}>Send</button>
+        <button type="button" className="btn btn-primary btn-icon rounded-full" aria-label="Send" disabled={!text.trim()} onClick={send}><Icon name="send" size={17} /></button>
       </div>
     </div>
   );

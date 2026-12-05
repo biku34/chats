@@ -131,6 +131,10 @@ export async function updateTask(
     events.push({ action: 'voiceNote', text: voice ? 'Voice note updated' : 'Voice note removed' });
     task.set('voiceNote', voice);
   }
+  if (input.placeholders !== undefined && JSON.stringify(input.placeholders) !== JSON.stringify(toTask(task).placeholders)) {
+    events.push({ action: 'attachments' });
+    task.set('placeholders', input.placeholders);
+  }
   if (input.archived !== undefined && input.archived !== task.archived) {
     events.push({ action: input.archived ? 'archived' : 'restored', text: input.archived ? 'Task archived' : 'Task restored' });
     task.archived = input.archived;

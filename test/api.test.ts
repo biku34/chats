@@ -17,7 +17,7 @@ async function client(name: string) {
   const csrf: string = (await agent.get('/api/v1/auth/csrf')).body.csrfToken;
   const call = (method: 'get' | 'post' | 'patch' | 'delete', path: string) =>
     agent[method](`/api/v1${path}`).set('x-csrf-token', csrf);
-  const email = `${name}@example.test`;
+  const email = `${name}@${name}.test`;
   const res = await call('post', '/auth/register').send({ name, email, password: 'test-password-1' });
   expect(res.status).toBe(201);
   return { agent, call, email, id: res.body.user.id as string };
@@ -236,6 +236,64 @@ describe('thread', () => {
     expect(live.events.filter((e) => e.event === 'message:new')).toEqual([]);
     expect((await member.call('get', `/tasks/${taskId}`)).status).toBe(404);
     expect((await member.call('get', '/notifications')).body.notifications).toHaveLength(0);
+  });
+});
+
+describe('company directory', () => {
+  const register = async (email: string, extra: object = {}) => {
+    const agent = request.agent(app);
+    const csrf = (await agent.get('/api/v1/auth/csrf')).body.csrfToken;
+    const call = (method: 'get' | 'post', path: string) => agent[method](`/api/v1${path}`).set('x-csrf-token', csrf);
+    const res = await call('post', '/auth/register').send({ name: email.split('@')[0], email, password: 'test-password-1', ...extra });
+    return { call, res };
+  };
+
+  it('locks a claimed domain and lets its admin create and add colleagues', async () => {
+    const boss = await register('boss@corp.test');
+    expect(boss.res.status).toBe(201);
+    expect((await register('intruder@corp.test')).res.status).toBe(403);
+    const ws = (await boss.call('post', '/workspaces').send({ name: 'Corp' })).body.workspace.id;
+
+    const made = await boss.call('post', `/workspaces/${ws}/teammates`).send({ name: 'Dev', email: 'dev@corp.test', role: 'member' });
+    expect(made.status).toBe(201);
+    const dev = await register('someone@elsewhere.test');
+    expect((await dev.call('post', '/auth/login').send({ email: 'dev@corp.test', password: made.body.password })).status).toBe(200);
+
+    const directory = (await boss.call('get', `/workspaces/${ws}/directory`)).body;
+    expect(directory.domain).toBe('corp.test');
+    expect(directory.people.map((p: any) => [p.email, p.member])).toEqual([['boss@corp.test', true], ['dev@corp.test', true]]);
+
+    const other = (await boss.call('post', '/workspaces').send({ name: 'Second' })).body.workspace.id;
+    const devId = directory.people[1].userId;
+    expect((await boss.call('post', `/workspaces/${other}/members`).send({ userId: devId, role: 'member' })).status).toBe(204);
+    expect((await boss.call('post', `/workspaces/${other}/members`).send({ userId: outsider.id, role: 'member' })).status).toBe(403);
+    const foreign = await boss.call('post', `/workspaces/${ws}/teammates`).send({ name: 'x', email: 'x@elsewhere.test', role: 'member' });
+    expect(foreign.status).toBe(403);
+  });
+
+  it('admits an invited colleague, but not through an outsider’s invitation', async () => {
+    const token = (url: string) => url.split('/').pop()!;
+    const theirs = await outsider.call('post', '/workspaces').send({ name: 'Trap' });
+    const bad = await outsider.call('post', `/workspaces/${theirs.body.workspace.id}/invites`).send({ email: 'spy@corp.test', role: 'member' });
+    expect((await register('spy@corp.test', { invite: token(bad.body.inviteUrl) })).res.status).toBe(403);
+
+    const boss = await register('x@nobody.test');
+    await boss.call('post', '/auth/login').send({ email: 'boss@corp.test', password: 'test-password-1' });
+    const ws = (await boss.call('get', '/workspaces')).body.workspaces[0].id;
+    const good = await boss.call('post', `/workspaces/${ws}/invites`).send({ email: 'new@corp.test', role: 'member' });
+    expect((await register('new@corp.test', { invite: token(good.body.inviteUrl) })).res.status).toBe(201);
+  });
+
+  it('records attachment placeholders and changes passwords', async () => {
+    const placeholders = [{ kind: 'image', name: 'screen.png' }];
+    const made = await owner.call('post', `/projects/${projectId}/tasks`).send({ title: 'with photo', placeholders });
+    expect(made.body.task.placeholders).toEqual(placeholders);
+
+    const change = (currentPassword: string) =>
+      viewer.call('post', '/auth/password').send({ currentPassword, newPassword: 'another-password' });
+    expect((await change('wrong-password')).status).toBe(400);
+    expect((await change('test-password-1')).status).toBe(204);
+    expect((await viewer.call('post', '/auth/login').send({ email: viewer.email, password: 'another-password' })).status).toBe(200);
   });
 });
 

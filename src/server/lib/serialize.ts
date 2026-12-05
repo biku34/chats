@@ -42,6 +42,11 @@ export const toTask = (t: TaskDoc): TaskDto => ({
   reporterId: String(t.reporterId),
   images: t.images.map((i) => toMedia(i)!),
   voiceNote: toMedia(t.voiceNote),
+  placeholders: (t.placeholders ?? []).map((p) => ({
+    kind: p.kind,
+    name: p.name,
+    ...(p.duration != null ? { duration: p.duration } : {}),
+  })),
   commentCount: t.commentCount,
   archived: t.archived,
   createdAt: iso((t as any).createdAt)!,

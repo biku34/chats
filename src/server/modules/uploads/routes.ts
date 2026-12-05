@@ -3,9 +3,14 @@ import { signUploadSchema } from '@/shared';
 import { workspaceAccess } from '../../lib/access';
 import { h, parse } from '../../lib/http';
 import { uploadLimiter } from '../../middleware/rateLimit';
-import { signUpload } from './cloudinary';
+import { configured, signUpload } from './cloudinary';
 
 export const uploadRouter = Router();
+
+/** Lets the interface fall back to attachment placeholders until storage is connected. */
+uploadRouter.get('/uploads/status', (_req, res) => {
+  res.json({ ready: configured() });
+});
 
 uploadRouter.post(
   '/uploads/sign',

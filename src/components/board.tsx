@@ -2,11 +2,11 @@
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, closestCorners, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import Link from 'next/link';
 import { useState } from 'react';
 import type { MemberDto, Role, StatusDto, TaskDto } from '@/shared';
-import { day, isOverdue } from '@/lib/format';
-import { Avatar, PriorityBadge } from './ui';
+import { Icon } from './icons';
+import { Deadline } from './ticket-stream';
+import { Avatar, PriorityBadge, StatusIcon, StatusSelect } from './ui';
 
 export interface Viewer { id: string; role: Role }
 
@@ -16,42 +16,40 @@ export const mayMove = (t: TaskDto, me: Viewer) =>
 interface Props {
   statuses: StatusDto[]; tasks: TaskDto[]; members: MemberDto[]; me: Viewer;
   onMove: (task: TaskDto, status: string, beforeId: string | null) => void;
+  onOpen: (id: string) => void;
 }
 
-function CardBody({ task, members }: { task: TaskDto; members: MemberDto[] }) {
+function CardBody({ task, members, onOpen }: { task: TaskDto; members: MemberDto[]; onOpen?: (id: string) => void }) {
   return (
     <>
       <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-xs text-muted">{task.key}</span>
+        <span className="font-mono text-[11px] font-semibold text-muted">{task.key}</span>
         <PriorityBadge priority={task.priority} />
       </div>
-      <Link href={`/t/${task.id}`} className="block break-words text-sm font-medium hover:underline" draggable={false}>{task.title}</Link>
-      {task.labels.length > 0 && <div className="flex flex-wrap gap-1">{task.labels.map((l) => <span key={l} className="rounded bg-sunken px-1.5 text-xs text-muted">{l}</span>)}</div>}
-      <div className="flex items-center gap-2 text-xs text-muted">
-        {task.images.length > 0 && <span aria-label={`${task.images.length} images`}>🖼 {task.images.length}</span>}
-        {task.voiceNote && <span role="img" aria-label="Has voice note">🎙</span>}
-        {task.commentCount > 0 && <span aria-label={`${task.commentCount} comments`}>💬 {task.commentCount}</span>}
-        {task.dueDate && <span className={isOverdue(task) ? 'font-semibold text-red-700 dark:text-red-400' : ''}>{isOverdue(task) ? '⚠ Overdue ' : 'Due '}{day(task.dueDate)}</span>}
-        <span className="ml-auto flex -space-x-1">{task.assignees.map((id) => <Avatar key={id} name={members.find((m) => m.userId === id)?.name ?? '?'} />)}</span>
+      <button type="button" className="block w-full break-words text-left text-[13px] font-semibold leading-snug hover:text-accent" onClick={() => onOpen?.(task.id)}>{task.title}</button>
+      {task.labels.length > 0 && <div className="flex flex-wrap gap-1">{task.labels.map((l) => <span key={l} className="rounded-md bg-sunken px-1.5 py-0.5 text-[11px] text-muted">{l}</span>)}</div>}
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted">
+        <Deadline task={task} />
+        {task.images.length + task.placeholders.length > 0 && <span aria-label="Attachments" className="inline-flex items-center gap-1"><Icon name="image" size={12} />{task.images.length + task.placeholders.length}</span>}
+        {task.voiceNote && <Icon name="mic" size={12} />}
+        {task.commentCount > 0 && <span aria-label={`${task.commentCount} replies`} className="inline-flex items-center gap-1"><Icon name="chat" size={12} />{task.commentCount}</span>}
+        <span className="ml-auto flex -space-x-1.5">{task.assignees.map((id) => <Avatar key={id} size="sm" name={members.find((m) => m.userId === id)?.name ?? '?'} />)}</span>
       </div>
     </>
   );
 }
 
-function Card({ task, statuses, members, me, onMove }: Omit<Props, 'tasks'> & { task: TaskDto }) {
+function Card({ task, statuses, members, me, onMove, onOpen }: Omit<Props, 'tasks'> & { task: TaskDto }) {
   const movable = mayMove(task, me);
   const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: task.id, disabled: { draggable: !movable } });
+  const keep = (e: { stopPropagation: () => void }) => e.stopPropagation();
   return (
     <li ref={setNodeRef} {...listeners} style={{ transform: CSS.Translate.toString(transform), transition }}
-      className={`card space-y-2 p-2.5 ${movable ? 'cursor-grab' : ''} ${isDragging ? 'opacity-40' : ''}`}>
-      <CardBody task={task} members={members} />
+      className={`card space-y-2.5 bg-raised p-3 hover:border-accent/40 hover:shadow-lift ${movable ? 'cursor-grab active:cursor-grabbing' : ''} ${isDragging ? 'opacity-40' : ''}`}>
+      <CardBody task={task} members={members} onOpen={onOpen} />
       {movable && (
         // Keyboard and screen-reader alternative to dragging.
-        <select className="field py-0.5 text-xs text-muted" aria-label={`Move ${task.key} to`} value={task.status}
-          onMouseDown={(e) => e.stopPropagation()} onTouchStart={(e) => e.stopPropagation()}
-          onChange={(e) => onMove(task, e.target.value, null)}>
-          {statuses.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        <div onMouseDown={keep} onTouchStart={keep}><StatusSelect statuses={statuses} value={task.status} label={`Move ${task.key} to`} onChange={(next) => onMove(task, next, null)} /></div>
       )}
     </li>
   );
@@ -63,12 +61,12 @@ function Column({ status, tasks, ...rest }: Omit<Props, 'tasks'> & { status: Sta
   const [limit, setLimit] = useState(60);
   const shown = tasks.slice(0, limit);
   return (
-    <section aria-label={status.name} className={`flex w-72 shrink-0 snap-start flex-col rounded-lg bg-sunken p-2 ${isOver ? 'outline-2 outline-accent' : ''}`}>
-      <h2 className="mb-2 flex justify-between px-1 text-sm font-semibold">{status.name}<span className="text-muted">{tasks.length}</span></h2>
+    <section aria-label={status.name} className={`flex w-[min(18rem,82vw)] shrink-0 snap-start flex-col rounded-xl border bg-sunken/60 p-2 transition-colors ${isOver ? 'border-accent bg-accent/8' : 'border-transparent'}`}>
+      <h2 className="mb-2 flex items-center gap-2 px-1.5 py-1 text-[13px] font-semibold"><StatusIcon status={status.id} />{status.name}<span className="ml-auto rounded-full bg-raised px-2 text-[11px] tabular-nums text-muted">{tasks.length}</span></h2>
       <SortableContext items={shown.map((t) => t.id)} strategy={verticalListSortingStrategy}>
         <ul ref={setNodeRef} className="flex min-h-24 flex-1 flex-col gap-2">{shown.map((t) => <Card key={t.id} task={t} {...rest} />)}</ul>
       </SortableContext>
-      {tasks.length > limit && <button className="btn mt-2" onClick={() => setLimit(limit + 60)}>Show more</button>}
+      {tasks.length > limit && <button type="button" className="btn mt-2" onClick={() => setLimit(limit + 60)}>Show more</button>}
     </section>
   );
 }
@@ -101,8 +99,8 @@ export function Board(props: Props) {
 
   return (
     <DndContext id="board" sensors={sensors} collisionDetection={closestCorners} onDragStart={(e) => setActiveId(String(e.active.id))} onDragCancel={() => setActiveId(null)} onDragEnd={end}>
-      <div className="flex snap-x gap-3 overflow-x-auto pb-3">{props.statuses.map((s) => <Column key={s.id} {...props} status={s} tasks={column(s.id)} />)}</div>
-      <DragOverlay>{active && <div className="card w-68 space-y-2 p-2.5 shadow-xl"><CardBody task={active} members={props.members} /></div>}</DragOverlay>
+      <div className="flex min-h-[60%] snap-x snap-mandatory gap-3 overflow-x-auto pb-3 sm:snap-none">{props.statuses.map((s) => <Column key={s.id} {...props} status={s} tasks={column(s.id)} />)}</div>
+      <DragOverlay>{active && <div className="card w-[17rem] rotate-2 space-y-2.5 bg-raised p-3 shadow-lift"><CardBody task={active} members={props.members} /></div>}</DragOverlay>
     </DndContext>
   );
 }

@@ -3,57 +3,80 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { PRIORITIES, PRIORITY_LABELS, type StatsDto } from '@/shared';
-import { Shell } from '@/components/shell';
-import { ErrorNote, Loading } from '@/components/ui';
+import { Icon, type IconName } from '@/components/icons';
+import { PageTitle, Shell } from '@/components/shell';
+import { Avatar, ErrorNote, Loading, PriorityBadge, SEVERITY, StatusIcon } from '@/components/ui';
+import { ViewTabs } from '@/components/view-tabs';
 import { activityText } from '@/lib/activity';
 import { api, errorText } from '@/lib/api';
 import { day, when } from '@/lib/format';
 import { useProject } from '@/lib/queries';
 
-function Counts({ title, total, rows }: { title: string; total: number; rows: [string, number][] }) {
+function Metric({ label, value, icon, tone }: { label: string; value: number; icon: IconName; tone: string }) {
   return (
-    <section className="card space-y-2 p-3">
-      <h2 className="font-semibold">{title}</h2>
-      {rows.map(([name, n]) => (
-        <div key={name} className="grid grid-cols-[7rem_1fr_2.5rem] items-center gap-2 text-sm">
-          <span>{name}</span>
-          <span className="h-2 rounded bg-sunken" aria-hidden="true"><span className="block h-2 rounded bg-accent" style={{ width: `${total ? (n / total) * 100 : 0}%` }} /></span>
-          <span className="text-right tabular-nums">{n}</span>
-        </div>
-      ))}
-    </section>
+    <div className="card animate-rise p-4">
+      <span className={`mb-3 flex size-8 items-center justify-center rounded-lg bg-sunken ${tone}`}><Icon name={icon} /></span>
+      <p className="text-2xl font-bold tabular-nums tracking-tight">{value}</p>
+      <p className="text-xs text-muted">{label}</p>
+    </div>
   );
 }
 
-export default function Dashboard() {
+function Bar({ label, n, total, tone }: { label: React.ReactNode; n: number; total: number; tone: string }) {
+  return (
+    <div className="grid grid-cols-[7.5rem_1fr_2rem] items-center gap-2 text-[13px]">
+      <span className="flex items-center gap-2">{label}</span>
+      <span className="h-1.5 overflow-hidden rounded-full bg-sunken" aria-hidden="true"><span className={`block h-full rounded-full transition-[width] duration-700 ease-smooth ${tone}`} style={{ width: `${total ? (n / total) * 100 : 0}%` }} /></span>
+      <span className="text-right font-semibold tabular-nums">{n}</span>
+    </div>
+  );
+}
+
+export default function Insights() {
   const { projectId } = useParams<{ projectId: string }>()!;
   const project = useProject(projectId).data?.project;
   const stats = useQuery({ queryKey: ['stats', projectId], staleTime: 0, queryFn: () => api<{ stats: StatsDto }>(`/projects/${projectId}/stats`).then((r) => r.stats) });
   const s = stats.data;
+  const done = s?.byStatus.done ?? 0;
   return (
-    <Shell workspaceId={project?.workspaceId}>
+    <Shell workspaceId={project?.workspaceId} projectId={projectId} title={project && <PageTitle sub="Insights">{project.name}</PageTitle>}
+      tabs={<ViewTabs projectId={projectId} view="insights" />}>
       <div className="mx-auto max-w-4xl space-y-4">
-        <div className="flex items-center justify-between">
-          <h1 className="text-xl font-semibold">{project?.name} dashboard</h1>
-          <Link className="btn" href={`/p/${projectId}`}>Back to board</Link>
-        </div>
         <ErrorNote>{stats.error && errorText(stats.error)}</ErrorNote>
         {stats.isLoading && <Loading />}
         {s && project && (
-          <div className="grid gap-4 md:grid-cols-2">
-            <Counts title={`By status (${s.total})`} total={s.total} rows={project.statuses.map((st) => [st.name, s.byStatus[st.id] ?? 0])} />
-            <Counts title="By priority" total={s.total} rows={PRIORITIES.map((p) => [PRIORITY_LABELS[p], s.byPriority[p]])} />
-            <section className="card p-3">
-              <h2 className="mb-2 font-semibold">Overdue</h2>
-              {!s.overdue.length && <p className="text-sm text-muted">Nothing overdue.</p>}
-              <ul className="space-y-1 text-sm">{s.overdue.map((t) => <li key={t.id}><Link className="hover:underline" href={`/t/${t.id}`}><b>{t.key}</b> {t.title}</Link> <span className="text-muted">· {day(t.dueDate!)}</span></li>)}</ul>
-            </section>
-            <section className="card p-3">
-              <h2 className="mb-2 font-semibold">Recent activity</h2>
-              {!s.recent.length && <p className="text-sm text-muted">No activity yet.</p>}
-              <ul className="space-y-1 text-sm">{s.recent.map((a) => <li key={a.id}><Link className="hover:underline" href={`/t/${a.taskId}`}><b>{a.taskKey}</b></Link> {a.actorName} {activityText(a)} <span className="text-muted">· {when(a.createdAt)}</span></li>)}</ul>
-            </section>
-          </div>
+          <>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <Metric label="Total tickets" value={s.total} icon="hash" tone="text-accent" />
+              <Metric label="Open" value={s.total - done} icon="clock" tone="text-amber-500" />
+              <Metric label="Completed" value={done} icon="check" tone="text-emerald-500" />
+              <Metric label="Overdue" value={s.overdue.length} icon="alert" tone="text-red-500" />
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <section className="card space-y-3 p-4">
+                <h2 className="text-sm font-semibold">By status</h2>
+                {project.statuses.map((st) => <Bar key={st.id} label={<><StatusIcon status={st.id} />{st.name}</>} n={s.byStatus[st.id] ?? 0} total={s.total} tone="bg-accent" />)}
+              </section>
+              <section className="card space-y-3 p-4">
+                <h2 className="text-sm font-semibold">By severity</h2>
+                {PRIORITIES.map((p) => <Bar key={p} label={PRIORITY_LABELS[p]} n={s.byPriority[p]} total={s.total} tone={SEVERITY[p].bar} />)}
+              </section>
+              <section className="card p-2">
+                <h2 className="px-2 py-2 text-sm font-semibold">Overdue</h2>
+                {!s.overdue.length && <p className="px-2 pb-3 text-[13px] text-muted">Nothing overdue.</p>}
+                <ul>{s.overdue.map((t) => (
+                  <li key={t.id}><Link className="menu-item" href={`/t/${t.id}`}><PriorityBadge priority={t.priority} /><span className="min-w-0 flex-1 truncate">{t.title}</span><span className="text-xs text-red-600 dark:text-red-400">{day(t.dueDate!)}</span></Link></li>
+                ))}</ul>
+              </section>
+              <section className="card p-2">
+                <h2 className="px-2 py-2 text-sm font-semibold">Recent activity</h2>
+                {!s.recent.length && <p className="px-2 pb-3 text-[13px] text-muted">No activity yet.</p>}
+                <ul>{s.recent.map((a) => (
+                  <li key={a.id}><Link className="menu-item items-start" href={`/t/${a.taskId}`}><Avatar name={a.actorName} size="sm" /><span className="min-w-0 flex-1"><b className="font-semibold">{a.actorName}</b> {activityText(a)}<span className="block text-xs text-muted">{a.taskKey} · {when(a.createdAt)}</span></span></Link></li>
+                ))}</ul>
+              </section>
+            </div>
+          </>
         )}
       </div>
     </Shell>

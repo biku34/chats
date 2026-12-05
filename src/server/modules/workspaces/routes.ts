@@ -1,8 +1,13 @@
+import bcrypt from 'bcryptjs';
 import { Router } from 'express';
-import { createWorkspaceSchema, inviteSchema, updateMemberSchema, type MemberDto, type Role } from '@/shared';
-import { appUrl } from '../../config/env';
+import {
+  addMemberSchema, companyDomain, createTeammateSchema, createWorkspaceSchema, inviteSchema, updateMemberSchema,
+  type DirectoryDto, type MemberDto, type Role,
+} from '@/shared';
+import { appUrl, isTest } from '../../config/env';
 import { purgeTasks } from '../../jobs/purge';
 import { atLeast, roleOf, workspaceAccess } from '../../lib/access';
+import { domainOf, onDomain } from '../../lib/domain';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
 import { h, idParam, parse } from '../../lib/http';
 import { Audit, Invite, Project, Task, User, Workspace, type WorkspaceDoc } from '../../models';
@@ -71,6 +76,66 @@ workspaceRouter.get(
       return u ? [{ userId: String(m.userId), name: u.name, email: u.email, role: m.role as Role }] : [];
     });
     res.json({ members });
+  }),
+);
+
+/** Colleagues on the admin's own company domain. */
+workspaceRouter.get(
+  '/workspaces/:id/directory',
+  h(async (req, res) => {
+    const { workspace } = await workspaceAccess(idParam(req), req.userId, 'admin');
+    const domain = await domainOf(req.userId);
+    const users = domain
+      ? await User.find({ email: onDomain(domain) }, { name: 1, email: 1 }).sort({ name: 1 }).collation({ locale: 'en' }).limit(500).lean()
+      : [];
+    const directory: DirectoryDto = {
+      domain,
+      people: users.map((u) => ({
+        userId: String(u._id),
+        name: u.name,
+        email: u.email,
+        member: Boolean(roleOf(workspace, String(u._id))),
+      })),
+    };
+    res.json(directory);
+  }),
+);
+
+async function join(workspace: WorkspaceDoc, userId: string, role: Role, actorId: string) {
+  await Workspace.updateOne(
+    { _id: workspace._id, 'members.userId': { $ne: userId } },
+    { $push: { members: { userId, role } } },
+  );
+  await Audit.create({ workspaceId: workspace._id, actorId, action: 'member.added', targetId: userId, to: role });
+  await accessChanged(userId);
+}
+
+workspaceRouter.post(
+  '/workspaces/:id/members',
+  h(async (req, res) => {
+    const { workspace } = await workspaceAccess(idParam(req), req.userId, 'admin');
+    const { userId, role } = parse(addMemberSchema, req.body);
+    const domain = await domainOf(req.userId);
+    if (!domain || (await domainOf(userId)) !== domain) throw forbidden('You can only add people from your company domain');
+    if (roleOf(workspace, userId)) throw conflict('That person is already a member');
+    await join(workspace, userId, role, req.userId);
+    res.status(204).end();
+  }),
+);
+
+/** Creates a company account for a colleague and returns its one-time password to the admin. */
+workspaceRouter.post(
+  '/workspaces/:id/teammates',
+  h(async (req, res) => {
+    const { workspace } = await workspaceAccess(idParam(req), req.userId, 'admin');
+    const { name, email, role } = parse(createTeammateSchema, req.body);
+    const domain = await domainOf(req.userId);
+    if (!domain || companyDomain(email) !== domain) throw forbidden('New accounts must use your company domain');
+    if (await User.exists({ email })) throw conflict('An account with that email already exists');
+    const password = randomToken().slice(0, 14);
+    const user = await User.create({ name, email, passwordHash: await bcrypt.hash(password, isTest ? 4 : 12) });
+    await join(workspace, user.id, role, req.userId);
+    res.status(201).json({ email, password });
   }),
 );
 

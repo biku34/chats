@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LIMITS } from '@/shared';
 import { clock } from '@/lib/format';
+import { Icon } from './icons';
 
 export function AudioPlayer({ src, duration }: { src: string; duration?: number }) {
   const ref = useRef<HTMLAudioElement>(null);
@@ -11,14 +12,14 @@ export function AudioPlayer({ src, duration }: { src: string; duration?: number 
   const [loaded, setLoaded] = useState(0);
   const total = duration || loaded;
   return (
-    <div className="flex w-full max-w-sm items-center gap-2 rounded-md border border-line bg-sunken px-2 py-1.5">
+    <div className="flex w-full max-w-sm items-center gap-2.5 rounded-full border border-line bg-sunken py-1 pl-1 pr-3">
       <audio ref={ref} src={src} preload="metadata"
         onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setTime(0)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setLoaded(e.currentTarget.duration)} />
-      <button type="button" className="btn size-8 shrink-0 p-0" aria-label={playing ? 'Pause voice note' : 'Play voice note'}
+      <button type="button" className="btn btn-primary btn-icon btn-sm rounded-full" aria-label={playing ? 'Pause voice note' : 'Play voice note'}
         onClick={() => (playing ? ref.current?.pause() : void ref.current?.play())}>
-        {playing ? '❚❚' : '▶'}
+        <Icon name={playing ? 'pause' : 'play'} size={13} />
       </button>
       <input type="range" aria-label="Playback position" className="min-w-0 flex-1 accent-[var(--accent)]"
         min={0} max={total || 1} step={0.1} value={Math.min(time, total || 1)}
@@ -114,12 +115,12 @@ export function VoiceRecorder({ value, onChange }: { value: Recording | null; on
         </div>
       ) : seconds !== null ? (
         <div className="flex items-center gap-3">
-          <button type="button" className="btn btn-primary" onClick={() => recorder.current?.stop()}>■ Stop</button>
+          <button type="button" className="btn btn-primary" onClick={() => recorder.current?.stop()}><Icon name="stop" />Stop</button>
           <span role="timer" className="text-sm tabular-nums"><span className="mr-1 animate-pulse text-red-600">●</span>{clock(seconds)} / {clock(LIMITS.voiceSeconds)}</span>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          {supported && <button type="button" className="btn" onClick={() => void start()}>🎙 Record voice note</button>}
+          {supported && <button type="button" className="btn" onClick={() => void start()}><Icon name="mic" />Record voice note</button>}
           <label className="cursor-pointer text-xs text-muted underline focus-within:outline-2">
             {supported ? 'or attach an audio file' : 'Attach an audio file'}
             <input type="file" accept="audio/*" className="sr-only" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />

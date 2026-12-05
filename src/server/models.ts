@@ -19,6 +19,11 @@ const media = new Schema(
   { _id: false },
 );
 
+const placeholder = new Schema(
+  { kind: { type: String, enum: ['image', 'audio'], required: true }, name: { type: String, required: true }, duration: Number },
+  { _id: false },
+);
+
 const userSchema = new Schema(
   {
     name: { type: String, required: true },
@@ -108,6 +113,7 @@ const taskSchema = new Schema(
     reporterId: ref('User'),
     images: [media],
     voiceNote: { type: media, default: null },
+    placeholders: [placeholder],
     commentCount: { type: Number, default: 0 },
     archived: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },

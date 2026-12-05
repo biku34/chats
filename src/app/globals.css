@@ -2,35 +2,101 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg: #f6f7f9; --panel: #ffffff; --sunken: #eef0f4; --line: #d9dde5;
-  --fg: #161a22; --muted: #545d6e; --accent: #3f51d6; --accent-fg: #ffffff;
+  --bg: #f7f7f8; --panel: #ffffff; --sunken: #f1f1f4; --raised: #ffffff; --line: #e5e5ea;
+  --fg: #17171c; --muted: #6a6a76; --faint: #9a9aa6; --accent: #5753d8; --accent-fg: #ffffff;
+  --mine: #efeefd; --shadow: 0 1px 2px rgb(20 20 40 / 0.05), 0 1px 1px rgb(20 20 40 / 0.03);
+  --lift: 0 16px 40px -12px rgb(20 20 40 / 0.22), 0 2px 8px rgb(20 20 40 / 0.07);
   color-scheme: light;
 }
 .dark {
-  --bg: #0f1115; --panel: #181b22; --sunken: #12151b; --line: #2c313c;
-  --fg: #e8eaf0; --muted: #a2abbb; --accent: #8c9bff; --accent-fg: #0f1115;
+  --bg: #0b0c0e; --panel: #111216; --sunken: #191a20; --raised: #17181d; --line: #26272f;
+  --fg: #ececf1; --muted: #9b9ca8; --faint: #6b6c78; --accent: #8784f5; --accent-fg: #0b0c0e;
+  --mine: #1d1c33; --shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  --lift: 0 20px 48px -12px rgb(0 0 0 / 0.7), 0 2px 8px rgb(0 0 0 / 0.4);
   color-scheme: dark;
 }
 @theme inline {
-  --color-bg: var(--bg); --color-panel: var(--panel); --color-sunken: var(--sunken); --color-line: var(--line);
-  --color-fg: var(--fg); --color-muted: var(--muted); --color-accent: var(--accent); --color-accent-fg: var(--accent-fg);
+  --color-bg: var(--bg); --color-panel: var(--panel); --color-sunken: var(--sunken); --color-raised: var(--raised);
+  --color-line: var(--line); --color-fg: var(--fg); --color-muted: var(--muted); --color-faint: var(--faint);
+  --color-accent: var(--accent); --color-accent-fg: var(--accent-fg); --color-mine: var(--mine);
+  --shadow-soft: var(--shadow); --shadow-lift: var(--lift);
+  --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-rise: rise 0.32s var(--ease-smooth) both;
+  --animate-pop: pop 0.18s var(--ease-smooth) both;
+  --animate-fade: fade 0.2s ease both;
+  --animate-slide: slide 0.34s var(--ease-smooth) both;
+  --animate-drawer: drawer 0.3s var(--ease-smooth) both;
+
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes pop { from { opacity: 0; transform: translateY(4px) scale(0.97); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes slide { from { opacity: 0; transform: translateX(32px); } }
+  @keyframes drawer { from { transform: translateX(-100%); } }
 }
-body { background: var(--bg); color: var(--fg); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+html { scroll-behavior: smooth; }
+body { background: var(--bg); color: var(--fg); font-feature-settings: 'cv11', 'ss01'; }
+::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); }
+
+@layer base {
+  * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--faint) 45%, transparent) transparent; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button, a, input, select, textarea, summary, label { transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, opacity 0.16s ease, transform 0.16s ease; }
+  button:not(:disabled), summary, select:not(:disabled) { cursor: pointer; }
+}
 
 @layer components {
-  .btn { @apply inline-flex items-center justify-center gap-1.5 rounded-md border border-line bg-panel px-3 py-1.5 text-sm font-medium hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-primary { @apply border-accent bg-accent text-accent-fg hover:bg-accent hover:opacity-90; }
-  .btn-danger { @apply text-red-700 dark:text-red-400; }
-  .field { @apply w-full rounded-md border border-line bg-panel px-2.5 py-1.5 text-sm placeholder:text-muted disabled:opacity-60; }
-  .label { @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-muted; }
-  .card { @apply rounded-lg border border-line bg-panel; }
+  .btn { @apply inline-flex h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-raised px-3 text-[13px] font-medium shadow-soft hover:bg-sunken active:scale-[0.97] disabled:pointer-events-none disabled:opacity-45; }
+  .btn-primary { @apply border-transparent bg-accent text-accent-fg hover:bg-accent hover:brightness-110; }
+  .btn-ghost { @apply border-transparent bg-transparent text-muted shadow-none hover:bg-sunken hover:text-fg; }
+  .btn-danger { @apply text-red-600 hover:bg-red-500/10 dark:text-red-400; }
+  .btn-sm { @apply h-7 rounded-md px-2 text-xs; }
+  .btn-icon { @apply w-9 px-0; }
+  .btn-icon.btn-sm { @apply w-7; }
+  .chip { @apply inline-flex h-7 items-center gap-1.5 rounded-full border border-line bg-raised px-2.5 text-xs font-medium text-muted hover:bg-sunken hover:text-fg active:scale-[0.97] disabled:pointer-events-none disabled:opacity-60; }
+  .chip-on { @apply border-accent/40 bg-accent/10 text-accent hover:bg-accent/15 hover:text-accent; }
+  .field { @apply w-full rounded-lg border border-line bg-raised px-3 py-2 text-sm shadow-soft placeholder:text-faint hover:border-faint/60 focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/15 disabled:pointer-events-none disabled:opacity-60; }
+  .label { @apply mb-1.5 block text-xs font-medium text-muted; }
+  .card { @apply rounded-xl border border-line bg-panel shadow-soft; }
+  .menu { @apply animate-pop rounded-xl border border-line bg-raised p-1.5 shadow-lift; }
+  .menu-item { @apply flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] hover:bg-sunken; }
+  .nav-item { @apply flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[13px] font-medium text-muted hover:bg-sunken hover:text-fg; }
+  .nav-on { @apply bg-sunken text-fg; }
+  .eyebrow { @apply text-[11px] font-semibold uppercase tracking-[0.08em] text-faint; }
 }
-.markdown :is(p, ul, ol, pre, blockquote) { margin-block: 0.5rem; }
+
+.backdrop-dots { background-image: radial-gradient(color-mix(in srgb, var(--faint) 22%, transparent) 1px, transparent 1px); background-size: 22px 22px; }
+
+/* The Popover component positions itself, then reveals. */
+[popover] { visibility: hidden; }
+button, a { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+/* Larger targets on touch screens, and no zoom-on-focus on iOS. */
+@media (pointer: coarse) {
+  .btn { height: 2.75rem; }
+  .btn-icon { width: 2.75rem; }
+  .btn-sm { height: 2.25rem; }
+  .btn-icon.btn-sm { width: 2.25rem; }
+  .chip { height: 2.25rem; }
+  .nav-item, .menu-item { min-height: 2.75rem; }
+  input, textarea, select.field { font-size: 16px !important; }
+}
+.safe-bottom { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+.safe-top { padding-top: env(safe-area-inset-top); }
+
+dialog[open] { animation: pop 0.22s var(--ease-smooth); }
+dialog::backdrop { background: rgb(8 8 14 / 0.5); backdrop-filter: blur(3px); animation: fade 0.2s ease; }
+
+.markdown :is(p, ul, ol, pre, blockquote) { margin-block: 0.4rem; }
 .markdown ul { list-style: disc; padding-left: 1.25rem; }
 .markdown ol { list-style: decimal; padding-left: 1.25rem; }
 .markdown :is(h1, h2, h3) { font-weight: 600; margin-block: 0.75rem 0.25rem; }
 .markdown a { color: var(--accent); text-decoration: underline; }
-.markdown :is(code, pre) { background: var(--sunken); border-radius: 4px; padding: 0.1rem 0.3rem; font-size: 0.85em; }
+.markdown :is(code, pre) { background: var(--sunken); border-radius: 6px; padding: 0.1rem 0.3rem; font-size: 0.85em; }
 .markdown pre { overflow-x: auto; padding: 0.6rem; }
 .markdown blockquote { border-left: 3px solid var(--line); padding-left: 0.75rem; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

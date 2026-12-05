@@ -22,3 +22,24 @@ export const clock = (seconds: number) =>
 
 export const parseLabels = (value: string) =>
   [...new Set(value.split(',').map((s) => s.trim().slice(0, 30)).filter(Boolean))].slice(0, 20);
+
+/** Whole calendar days from today; negative means past. */
+export const daysUntil = (iso: string) => {
+  const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  return Math.round((midnight(new Date(iso)) - midnight(new Date())) / 86_400_000);
+};
+
+export const time = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+export const dayHeading = (iso: string) => {
+  const n = daysUntil(iso);
+  if (n === 0) return 'Today';
+  if (n === -1) return 'Yesterday';
+  return new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+};
+
+/** A ticket prefix from a name: letters first, at least two characters. */
+export const suggestKey = (name: string) => {
+  const key = name.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^[0-9]+/, '').slice(0, 3);
+  return key.length >= 2 ? key : 'SAM';
+};

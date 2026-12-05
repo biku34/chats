@@ -1,18 +1,22 @@
 'use client';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import type { ProjectDto } from '@/shared';
-import { Shell } from '@/components/shell';
-import { ErrorNote, Loading } from '@/components/ui';
+import { PageTitle, Shell } from '@/components/shell';
+import { Empty, ErrorNote, Loading } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
+import { suggestKey } from '@/lib/format';
 import { useProjects, useWorkspaces } from '@/lib/queries';
 
-const suggestKey = (name: string) => name.toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^[0-9]+/, '').slice(0, 3);
-
 export default function WorkspacePage() {
+  return <Suspense fallback={<Loading />}><Home /></Suspense>;
+}
+
+/** Goes straight to the first tracker; shows the form for adding one with ?new=1 or when there is none. */
+function Home() {
   const { workspaceId } = useParams<{ workspaceId: string }>()!;
+  const adding = useSearchParams()!.has('new');
   const projects = useProjects(workspaceId);
   const role = useWorkspaces().data?.find((w) => w.id === workspaceId)?.role;
   const canManage = role === 'owner' || role === 'admin';
@@ -25,38 +29,34 @@ export default function WorkspacePage() {
     mutationFn: () => api<{ project: ProjectDto }>(`/workspaces/${workspaceId}/projects`, { method: 'POST', body: { name, key } }),
     onSuccess: async ({ project }) => {
       await client.invalidateQueries({ queryKey: ['projects', workspaceId] });
+      setName(''); setKey(''); setKeyEdited(false);
       router.push(`/p/${project.id}`);
     },
   });
+  const first = projects.data?.find((p) => !p.archived);
+  useEffect(() => { if (first && !adding) router.replace(`/p/${first.id}`); }, [first?.id, adding]);
 
   return (
-    <Shell workspaceId={workspaceId}>
-      <div className="mx-auto max-w-xl space-y-4">
-        <h1 className="text-xl font-semibold">Projects</h1>
-        {projects.isLoading && <Loading />}
-        <ErrorNote>{projects.error && errorText(projects.error)}</ErrorNote>
-        {projects.data?.length === 0 && <p className="text-sm text-muted">No projects yet.{canManage ? ' Create the first one below.' : ' Ask an admin to create one.'}</p>}
-        <ul className="space-y-2">
-          {projects.data?.filter((p) => !p.archived).map((p) => (
-            <li key={p.id}>
-              <Link href={`/p/${p.id}`} className="card flex items-center gap-3 p-3 hover:bg-sunken">
-                <span className="rounded bg-sunken px-2 py-0.5 font-mono text-xs">{p.key}</span>
-                <span className="font-medium">{p.name}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        {canManage && (
-          <form className="card grid gap-2 p-3 sm:grid-cols-[1fr_7rem_auto]" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-            <input className="field" aria-label="Project name" placeholder="Project name" maxLength={80} required value={name}
-              onChange={(e) => { setName(e.target.value); if (!keyEdited) setKey(suggestKey(e.target.value)); }} />
-            <input className="field font-mono uppercase" aria-label="Project key" placeholder="KEY" maxLength={10} required value={key}
-              onChange={(e) => { setKeyEdited(true); setKey(e.target.value.toUpperCase()); }} />
-            <button className="btn btn-primary" disabled={create.isPending}>Create project</button>
-          </form>
-        )}
-        <ErrorNote>{create.error && errorText(create.error)}</ErrorNote>
-      </div>
+    <Shell workspaceId={workspaceId} title={<PageTitle>{adding ? 'New tracker' : 'Trackers'}</PageTitle>}>
+      {projects.error && <ErrorNote>{errorText(projects.error)}</ErrorNote>}
+      {(projects.isLoading || (first && !adding)) && <Loading />}
+      {projects.data && (adding || !first) && (
+        <div className="mx-auto max-w-md">
+          <Empty icon="hash" title={first ? 'Add a tracker' : 'Create your first tracker'}>
+            {canManage ? 'A tracker is a shared chat where every task becomes a ticket.' : 'Ask a workspace admin to create a tracker.'}
+          </Empty>
+          {canManage && (
+            <form className="card animate-rise space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+              <label className="block"><span className="label">Name</span><input className="field" placeholder="Website launch" maxLength={80} required value={name}
+                onChange={(e) => { setName(e.target.value); if (!keyEdited) setKey(suggestKey(e.target.value)); }} /></label>
+              <label className="block"><span className="label">Ticket prefix</span><input className="field font-mono uppercase" placeholder="WEB" maxLength={10} required value={key}
+                onChange={(e) => { setKeyEdited(true); setKey(e.target.value.toUpperCase()); }} /></label>
+              <ErrorNote>{create.error && errorText(create.error)}</ErrorNote>
+              <button className="btn btn-primary w-full" disabled={create.isPending}>{create.isPending ? 'Creating…' : 'Create tracker'}</button>
+            </form>
+          )}
+        </div>
+      )}
     </Shell>
   );
 }
