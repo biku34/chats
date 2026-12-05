@@ -1,0 +1,177 @@
+import { z } from 'zod';
+
+export const PRIORITIES = ['critical', 'high', 'medium', 'low'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+export const PRIORITY_LABELS: Record<Priority, string> = {
+  critical: 'Critical',
+  high: 'High',
+  medium: 'Medium',
+  low: 'Low',
+};
+
+export const ROLES = ['owner', 'admin', 'member', 'viewer'] as const;
+export type Role = (typeof ROLES)[number];
+export const ROLE_RANK: Record<Role, number> = { viewer: 0, member: 1, admin: 2, owner: 3 };
+
+export const DEFAULT_STATUSES = [
+  { id: 'backlog', name: 'Backlog', order: 0 },
+  { id: 'todo', name: 'To Do', order: 1 },
+  { id: 'in_progress', name: 'In Progress', order: 2 },
+  { id: 'in_review', name: 'In Review', order: 3 },
+  { id: 'done', name: 'Done', order: 4 },
+];
+
+export const LIMITS = {
+  title: 150,
+  description: 10_000,
+  message: 5_000,
+  images: 5,
+  imageBytes: 10 * 1024 * 1024,
+  audioBytes: 15 * 1024 * 1024,
+  voiceSeconds: 180,
+  messagePage: 50,
+};
+export const IMAGE_FORMATS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+export const AUDIO_FORMATS = ['webm', 'mp4', 'm4a', 'mp3', 'ogg', 'wav', 'aac'];
+export const IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+
+export const objectId = z.string().regex(/^[a-f0-9]{24}$/i, 'Invalid id');
+
+const email = z.string().trim().toLowerCase().email().max(200);
+const name = z.string().trim().min(1, 'Required').max(80);
+
+export const registerSchema = z.object({
+  name,
+  email,
+  password: z.string().min(8, 'Use at least 8 characters').max(72),
+});
+export const loginSchema = z.object({ email, password: z.string().min(1).max(72) });
+
+export const createWorkspaceSchema = z.object({ name });
+export const inviteSchema = z.object({ email, role: z.enum(['admin', 'member', 'viewer']) });
+export const updateMemberSchema = z.object({ role: z.enum(ROLES) });
+
+export const projectKey = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z][A-Z0-9]{1,9}$/, '2-10 letters or digits, starting with a letter');
+export const createProjectSchema = z.object({ name, key: projectKey });
+export const updateProjectSchema = z.object({
+  name: name.optional(),
+  key: projectKey.optional(),
+  archived: z.boolean().optional(),
+});
+
+/** What the client sends after a direct upload. The API re-reads the asset from Cloudinary. */
+export const mediaSchema = z.object({
+  url: z.string().url().max(1000),
+  publicId: z.string().min(1).max(300),
+  duration: z.number().min(0).max(LIMITS.voiceSeconds + 2).optional(),
+  format: z.string().max(10).optional(),
+  bytes: z.number().int().nonnegative().optional(),
+  width: z.number().int().nonnegative().optional(),
+  height: z.number().int().nonnegative().optional(),
+});
+export type MediaInput = z.infer<typeof mediaSchema>;
+
+const taskFields = {
+  title: z.string().trim().min(1, 'Title is required').max(LIMITS.title),
+  description: z.string().max(LIMITS.description),
+  priority: z.enum(PRIORITIES),
+  status: z.string().max(40),
+  assignees: z.array(objectId).max(20),
+  labels: z.array(z.string().trim().min(1).max(30)).max(20),
+  dueDate: z.string().datetime().nullable(),
+  images: z.array(mediaSchema).max(LIMITS.images),
+  voiceNote: mediaSchema.nullable(),
+};
+
+export const createTaskSchema = z.object({
+  title: taskFields.title,
+  description: taskFields.description.default(''),
+  priority: taskFields.priority.default('medium'),
+  status: taskFields.status.default('todo'),
+  assignees: taskFields.assignees.default([]),
+  labels: taskFields.labels.default([]),
+  dueDate: taskFields.dueDate.default(null),
+  images: taskFields.images.default([]),
+  voiceNote: taskFields.voiceNote.default(null),
+});
+export type CreateTaskInput = z.input<typeof createTaskSchema>;
+export type CreateTaskData = z.output<typeof createTaskSchema>;
+
+export const updateTaskSchema = z
+  .object({ ...taskFields, archived: z.boolean() })
+  .partial()
+  .strict();
+export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+
+export const moveTaskSchema = z.object({
+  status: z.string().max(40),
+  /** Place the card directly before this task; null or omitted places it at the end. */
+  beforeId: objectId.nullable().optional(),
+});
+
+export const taskQuerySchema = z.object({
+  status: z.string().max(40).optional(),
+  priority: z.enum(PRIORITIES).optional(),
+  assignee: objectId.optional(),
+  reporter: objectId.optional(),
+  label: z.string().max(30).optional(),
+  due: z.enum(['overdue', 'week', 'none']).optional(),
+  q: z.string().max(100).optional(),
+  sort: z.enum(['order', 'updated', 'created', 'due']).default('order'),
+  cursor: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(1000).default(500),
+});
+
+export const sendMessageSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('text'),
+    text: z.string().trim().min(1).max(LIMITS.message),
+    mentions: z.array(objectId).max(20).default([]),
+  }),
+  z.object({ type: z.literal('image'), image: mediaSchema }),
+  z.object({ type: z.literal('voice'), voice: mediaSchema }),
+]);
+export type SendMessageInput = z.input<typeof sendMessageSchema>;
+export const editMessageSchema = z.object({ text: z.string().trim().min(1).max(LIMITS.message) });
+
+export const signUploadSchema = z.object({ kind: z.enum(['image', 'audio']), workspaceId: objectId });
+export const readNotificationsSchema = z.object({ ids: z.array(objectId).max(200).optional() });
+
+// ---------- Response shapes ----------
+export interface UserDto { id: string; name: string; email: string }
+export interface WorkspaceDto { id: string; name: string; slug: string; role: Role }
+export interface MemberDto { userId: string; name: string; email: string; role: Role }
+export interface StatusDto { id: string; name: string; order: number }
+export interface ProjectDto {
+  id: string; workspaceId: string; name: string; key: string; statuses: StatusDto[]; archived: boolean;
+}
+export interface MediaDto {
+  url: string; publicId: string; duration?: number; format?: string; bytes?: number; width?: number; height?: number;
+}
+export interface TaskDto {
+  id: string; projectId: string; workspaceId: string; key: string; title: string; description: string;
+  priority: Priority; status: string; order: number; assignees: string[]; labels: string[];
+  dueDate: string | null; reporterId: string; images: MediaDto[]; voiceNote: MediaDto | null;
+  commentCount: number; archived: boolean; createdAt: string; updatedAt: string;
+}
+export interface MessageDto {
+  id: string; taskId: string; sender: { id: string; name: string }; type: 'text' | 'image' | 'voice' | 'system';
+  text: string; image: MediaDto | null; voice: MediaDto | null; mentions: string[];
+  editedAt: string | null; deletedAt: string | null; createdAt: string;
+}
+export interface NotificationDto {
+  id: string; type: 'assigned' | 'mentioned' | 'status' | 'message'; taskId: string; taskKey: string;
+  taskTitle: string; actorName: string; readAt: string | null; createdAt: string;
+}
+export interface ActivityDto {
+  id: string; actorName: string; action: string; from: string | null; to: string | null; createdAt: string;
+}
+export interface StatsDto {
+  total: number; byStatus: Record<string, number>; byPriority: Record<Priority, number>;
+  overdue: TaskDto[]; recent: (ActivityDto & { taskId: string; taskKey: string })[];
+}
+export interface ApiError { error: { code: string; message: string; details?: { path: string; message: string }[] } }
