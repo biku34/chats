@@ -29,7 +29,7 @@ export const taskRouter = Router();
 taskRouter.post(
   '/projects/:id/tasks',
   h(async (req, res) => {
-    const { project, workspace } = await projectAccess(idParam(req), req.userId, 'member');
+    const { project, workspace } = await projectAccess(idParam(req), req.userId, 'admin');
     const task = await createTask(project, workspace, req.userId, parse(createTaskSchema, req.body));
     res.status(201).json({ task: toTask(task) });
   }),

@@ -12,9 +12,9 @@ import { ErrorNote } from './ui';
 const safeNext = (value: string | null) => (value && /^\/(?![/\\])/.test(value) ? value : '/');
 
 const POINTS: [IconName, string, string][] = [
-  ['chat', 'Write it like a message', 'One line becomes a tracked ticket.'],
-  ['calendar', 'Deadlines you can see', 'Severity and due dates on every card.'],
-  ['board', 'One source of truth', 'Chat, board and list stay in step, live.'],
+  ['chat', 'Post it like a message', 'Text, photos and a voice note in one go.'],
+  ['calendar', 'Priority you can see', 'Priority and deadline on every task.'],
+  ['check', 'Done means done', 'One tap updates both dashboards, live.'],
 ];
 
 export function AuthForm({ mode }: { mode: 'login' | 'register' }) {

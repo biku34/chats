@@ -25,8 +25,11 @@ export const LIMITS = {
   title: 150,
   description: 10_000,
   message: 5_000,
-  images: 5,
-  imageBytes: 10 * 1024 * 1024,
+  images: 10,
+  /** Largest picture accepted from the device, before compression. */
+  imageBytes: 25 * 1024 * 1024,
+  /** Largest file kept in the database; below the serverless request limit. */
+  storedBytes: 4 * 1024 * 1024,
   audioBytes: 15 * 1024 * 1024,
   voiceSeconds: 180,
   messagePage: 50,
@@ -83,7 +86,7 @@ export const updateProjectSchema = z.object({
 
 /** What the client sends after a direct upload. The API re-reads the asset from Cloudinary. */
 export const mediaSchema = z.object({
-  url: z.string().url().max(1000),
+  url: z.string().min(1).max(1000),
   publicId: z.string().min(1).max(300),
   duration: z.number().min(0).max(LIMITS.voiceSeconds + 2).optional(),
   format: z.string().max(10).optional(),

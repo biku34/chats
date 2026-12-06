@@ -1,62 +1,169 @@
 'use client';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
-import type { ProjectDto } from '@/shared';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
+import { useParams } from 'next/navigation';
+import { useMemo, useState } from 'react';
+import { PRIORITIES, type MemberDto, type ProjectDto, type Role, type TaskDto } from '@/shared';
+import { AudioPlayer } from '@/components/audio';
+import { Icon } from '@/components/icons';
+import { ImageGrid, Placeholders } from '@/components/images';
+import { useToast } from '@/components/providers';
 import { PageTitle, Shell } from '@/components/shell';
-import { Empty, ErrorNote, Loading } from '@/components/ui';
+import { removeTask, tasksKey, upsertTask } from '@/components/task-cache';
+import { TicketComposer } from '@/components/ticket-composer';
+import { Deadline } from '@/components/ticket-stream';
+import { TicketView } from '@/components/ticket-view';
+import { Avatar, Empty, ErrorNote, Loading, PriorityBadge, SEVERITY } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
-import { suggestKey } from '@/lib/format';
-import { useProjects, useWorkspaces } from '@/lib/queries';
+import { when } from '@/lib/format';
+import { useMe, useMembers, useProjects, useWorkspaces } from '@/lib/queries';
+import { useLiveEvents, useRoom } from '@/lib/realtime';
 
-export default function WorkspacePage() {
-  return <Suspense fallback={<Loading />}><Home /></Suspense>;
-}
-
-/** Goes straight to the first tracker; shows the form for adding one with ?new=1 or when there is none. */
-function Home() {
+export default function DashboardPage() {
   const { workspaceId } = useParams<{ workspaceId: string }>()!;
-  const adding = useSearchParams()!.has('new');
-  const projects = useProjects(workspaceId);
+  const me = useMe().data;
   const role = useWorkspaces().data?.find((w) => w.id === workspaceId)?.role;
-  const canManage = role === 'owner' || role === 'admin';
-  const client = useQueryClient();
-  const router = useRouter();
-  const [name, setName] = useState('');
-  const [key, setKey] = useState('');
-  const [keyEdited, setKeyEdited] = useState(false);
-  const create = useMutation({
-    mutationFn: () => api<{ project: ProjectDto }>(`/workspaces/${workspaceId}/projects`, { method: 'POST', body: { name, key } }),
-    onSuccess: async ({ project }) => {
-      await client.invalidateQueries({ queryKey: ['projects', workspaceId] });
-      setName(''); setKey(''); setKeyEdited(false);
-      router.push(`/p/${project.id}`);
-    },
-  });
-  const first = projects.data?.find((p) => !p.archived);
-  useEffect(() => { if (first && !adding) router.replace(`/p/${first.id}`); }, [first?.id, adding]);
+  const projects = useProjects(workspaceId);
+  const members = useMembers(workspaceId);
+  const project = projects.data?.find((p) => !p.archived);
+  const failed = projects.error ?? members.error;
+  const admin = role === 'owner' || role === 'admin';
 
   return (
-    <Shell workspaceId={workspaceId} title={<PageTitle>{adding ? 'New tracker' : 'Trackers'}</PageTitle>}>
-      {projects.error && <ErrorNote>{errorText(projects.error)}</ErrorNote>}
-      {(projects.isLoading || (first && !adding)) && <Loading />}
-      {projects.data && (adding || !first) && (
-        <div className="mx-auto max-w-md">
-          <Empty icon="hash" title={first ? 'Add a tracker' : 'Create your first tracker'}>
-            {canManage ? 'A tracker is a shared chat where every task becomes a ticket.' : 'Ask a workspace admin to create a tracker.'}
-          </Empty>
-          {canManage && (
-            <form className="card animate-rise space-y-3 p-4" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-              <label className="block"><span className="label">Name</span><input className="field" placeholder="Website launch" maxLength={80} required value={name}
-                onChange={(e) => { setName(e.target.value); if (!keyEdited) setKey(suggestKey(e.target.value)); }} /></label>
-              <label className="block"><span className="label">Ticket prefix</span><input className="field font-mono uppercase" placeholder="WEB" maxLength={10} required value={key}
-                onChange={(e) => { setKeyEdited(true); setKey(e.target.value.toUpperCase()); }} /></label>
-              <ErrorNote>{create.error && errorText(create.error)}</ErrorNote>
-              <button className="btn btn-primary w-full" disabled={create.isPending}>{create.isPending ? 'Creating…' : 'Create tracker'}</button>
-            </form>
+    <Shell workspaceId={workspaceId} title={<PageTitle sub={admin ? 'Tasks you hand out' : 'Tasks assigned to you'}>Dashboard</PageTitle>}>
+      <ErrorNote>{failed && errorText(failed)}</ErrorNote>
+      {!failed && (!me || !role || !projects.data || !members.data) && <Loading />}
+      {projects.data && !project && <Empty icon="board" title="Nothing here yet">This workspace has no task list. Create a new workspace to get one.</Empty>}
+      {me && role && project && members.data && <Dashboard project={project} members={members.data} meId={me.id} role={role} />}
+    </Shell>
+  );
+}
+
+function Dashboard({ project, members, meId, role }: { project: ProjectDto; members: MemberDto[]; meId: string; role: Role }) {
+  const client = useQueryClient();
+  const toast = useToast();
+  const admin = role === 'owner' || role === 'admin';
+  const tasks = useQuery({
+    queryKey: tasksKey(project.id),
+    queryFn: () => api<{ tasks: TaskDto[] }>(`/projects/${project.id}/tasks?limit=1000`).then((r) => r.tasks),
+  });
+  const [tab, setTab] = useState<'open' | 'done'>('open');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [saving, setSaving] = useState('');
+  const workers = members.filter((m) => m.role === 'member');
+  // With a single person to hand work to, they are chosen already.
+  const assign = useMemo(() => (workers.length === 1 ? [workers[0]!.userId] : undefined), [workers.map((w) => w.userId).join()]);
+
+  useRoom('project', project.id, () => void client.invalidateQueries({ queryKey: tasksKey(project.id) }));
+  const merge = (t: TaskDto) => { if (t.projectId === project.id) upsertTask(client, t); };
+  useLiveEvents({
+    'task:created': merge,
+    'task:updated': merge,
+    'task:moved': merge,
+    'task:deleted': ({ id }: { id: string }) => removeTask(client, project.id, id),
+  });
+
+  async function setDone(task: TaskDto, done: boolean) {
+    setSaving(task.id);
+    try {
+      const result = await api<{ task: TaskDto }>(`/tasks/${task.id}/move`, { method: 'PATCH', body: { status: done ? 'done' : 'todo' } });
+      upsertTask(client, result.task);
+      toast(done ? `${task.key} marked done` : `${task.key} reopened`);
+    } catch (err) {
+      toast(errorText(err));
+    }
+    setSaving('');
+  }
+
+  const mine = (tasks.data ?? []).filter((t) => admin || role === 'viewer' || t.assignees.includes(meId));
+  const open = mine
+    .filter((t) => t.status !== 'done')
+    .sort((a, b) => PRIORITIES.indexOf(a.priority) - PRIORITIES.indexOf(b.priority) || b.createdAt.localeCompare(a.createdAt));
+  const done = mine.filter((t) => t.status === 'done').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  const list = tab === 'open' ? open : done;
+  const nameOf = (id: string) => members.find((m) => m.userId === id)?.name ?? 'Former user';
+
+  const tabButton = (id: typeof tab, label: string, count: number) => (
+    <button type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+      className={`inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg text-[13px] font-semibold pointer-coarse:h-11 ${tab === id ? 'bg-raised shadow-soft' : 'text-muted hover:text-fg'}`}>
+      {label}<span className={`rounded-full px-2 text-[11px] tabular-nums ${tab === id ? 'bg-accent/12 text-accent' : 'bg-raised'}`}>{count}</span>
+    </button>
+  );
+
+  return (
+    <div className="mx-auto max-w-2xl space-y-5 pb-6">
+      {admin && (
+        <section aria-label="New task" className="space-y-2">
+          {!workers.length && (
+            <p className="rounded-xl border border-accent/30 bg-accent/8 p-3 text-[13px]">
+              Add the person who will do the work first. <Link className="font-semibold text-accent underline" href={`/w/${project.workspaceId}/people`}>Open Team</Link>
+            </p>
           )}
+          <TicketComposer assignment project={project} assign={assign} popoverSide="bottom" onCreated={() => setTab('open')} />
+        </section>
+      )}
+
+      <div role="tablist" className="flex gap-1 rounded-xl bg-sunken p-1">
+        {tabButton('open', admin ? 'Open' : 'To do', open.length)}
+        {tabButton('done', 'Done', done.length)}
+      </div>
+
+      <ErrorNote>{tasks.error && errorText(tasks.error)}</ErrorNote>
+      {tasks.isLoading && <Loading />}
+      {tasks.data && !list.length && (
+        <Empty icon="check" title={tab === 'done' ? 'Nothing finished yet' : admin ? 'No open tasks' : 'You’re all caught up'}>
+          {tab === 'open' ? (admin ? 'Post a task above and it appears here.' : 'New tasks assigned to you appear here automatically.') : 'Completed tasks are listed here.'}
+        </Empty>
+      )}
+
+      <ul className="space-y-3">
+        {list.map((t) => {
+          const finished = t.status === 'done';
+          const canFinish = admin || (role === 'member' && t.assignees.includes(meId));
+          return (
+            <li key={t.id} className="card relative animate-rise overflow-hidden transition-shadow hover:shadow-lift">
+              <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${finished ? 'bg-emerald-500' : SEVERITY[t.priority].bar}`} />
+              <div className="space-y-3 p-4 pl-5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <PriorityBadge priority={t.priority} />
+                  {finished
+                    ? <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"><Icon name="check" size={12} />Done · {when(t.updatedAt)}</span>
+                    : <Deadline task={t} />}
+                  <span className="ml-auto font-mono text-[11px] text-faint">{t.key}</span>
+                </div>
+                <div>
+                  <h2 className={`break-words text-base font-semibold leading-snug ${finished ? 'text-muted' : ''}`}>{t.title}</h2>
+                  {t.description && t.description !== t.title && <p className="mt-1 whitespace-pre-line break-words text-sm text-muted">{t.description}</p>}
+                </div>
+                <ImageGrid images={t.images} />
+                {t.voiceNote && <AudioPlayer src={t.voiceNote.url} duration={t.voiceNote.duration} />}
+                <Placeholders items={t.placeholders} />
+                <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                  <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
+                    <Avatar size="sm" name={nameOf(admin ? t.assignees[0] ?? t.reporterId : t.reporterId)} />
+                    <span className="truncate">{admin ? (t.assignees.length ? `For ${t.assignees.map(nameOf).join(', ')}` : 'Unassigned') : `From ${nameOf(t.reporterId)}`} · {when(t.createdAt)}</span>
+                  </span>
+                  <span className="ml-auto flex gap-2">
+                    <button type="button" className="btn btn-ghost" onClick={() => setOpenId(t.id)}><Icon name="chat" />{t.commentCount || 'Reply'}</button>
+                    {canFinish && (finished
+                      ? <button type="button" className="btn" disabled={saving === t.id} onClick={() => void setDone(t, false)}>Reopen</button>
+                      : <button type="button" className="btn btn-primary" disabled={saving === t.id} onClick={() => void setDone(t, true)}><Icon name="check" />{saving === t.id ? 'Saving…' : 'Done'}</button>)}
+                  </span>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      {openId && (
+        <div className="fixed inset-0 z-40">
+          <button type="button" aria-label="Close task" className="absolute inset-0 animate-fade bg-black/50" onClick={() => setOpenId(null)} />
+          <aside className="safe-bottom safe-top absolute inset-y-0 right-0 w-full animate-slide bg-panel shadow-lift sm:w-[28rem]">
+            <TicketView key={openId} taskId={openId} onClose={() => setOpenId(null)} onGone={() => setOpenId(null)} />
+          </aside>
         </div>
       )}
-    </Shell>
+    </div>
   );
 }

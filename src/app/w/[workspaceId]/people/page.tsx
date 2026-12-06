@@ -74,12 +74,12 @@ export default function People() {
 
   return (
     <Shell workspaceId={workspaceId} title={<PageTitle sub={domain ? `@${domain}` : undefined}>Team</PageTitle>}
-      actions={<Link className="btn btn-primary" href={`/w/${workspaceId}`}><span>Open tracker</span><Icon name="chevronRight" /></Link>}>
+      actions={<Link className="btn btn-primary" href={`/w/${workspaceId}`}><span>Dashboard</span><Icon name="chevronRight" /></Link>}>
       <div className="mx-auto max-w-2xl space-y-8 pb-6">
         {welcome && (
           <div className="animate-rise rounded-2xl border border-accent/30 bg-accent/8 p-4">
             <p className="flex items-center gap-2 text-sm font-semibold"><Icon name="spark" className="text-accent" />Your workspace is ready</p>
-            <p className="mt-1 text-[13px] text-muted">Add the people you work with, then open the tracker and write your first ticket.</p>
+            <p className="mt-1 text-[13px] text-muted">Add the people you work with, then open the dashboard and post your first task.</p>
           </div>
         )}
 

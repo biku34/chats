@@ -4,6 +4,7 @@ import { AUDIO_FORMATS, IMAGE_FORMATS, LIMITS, type MediaDto, type MediaInput } 
 import { env } from '../../config/env';
 import { AppError, badRequest } from '../../lib/errors';
 import { logger } from '../../lib/logger';
+import { destroyStored, isStored, verifyStored } from './database';
 
 export type Kind = 'image' | 'audio';
 
@@ -71,6 +72,7 @@ export async function verifyAsset(input: MediaInput, workspaceId: string, kind: 
   if (!input.publicId.startsWith(prefix) || input.publicId.includes('..')) {
     throw badRequest('Attachment does not belong to this workspace');
   }
+  if (isStored(input.publicId)) return verifyStored(input.publicId, workspaceId, kind, input.duration);
   let asset: AssetInfo;
   try {
     asset = await fetchAsset(input.publicId, kind);
@@ -96,6 +98,7 @@ export async function verifyAsset(input: MediaInput, workspaceId: string, kind: 
 }
 
 export async function destroyAsset(publicId: string, kind: Kind) {
+  if (isStored(publicId)) return destroyStored(publicId);
   if (env.NODE_ENV === 'test') return;
   if (!configured()) return;
   try {

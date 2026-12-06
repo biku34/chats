@@ -134,7 +134,8 @@ describe('tasks and permissions', () => {
   it('pushes new tasks with attachments to other viewers of the project', async () => {
     const live = await streamFor(viewer, `project=${projectId}`);
     expect(live.joined).toEqual([`project:${projectId}`]);
-    const res = await member.call('post', `/projects/${projectId}/tasks`).send({
+    expect((await member.call('post', `/projects/${projectId}/tasks`).send({ title: 'no' })).status).toBe(403);
+    const res = await owner.call('post', `/projects/${projectId}/tasks`).send({
       title: 'Login button misaligned',
       priority: 'high',
       images: [{ url: 'https://example.test/a', publicId: `chats/${workspaceId}/images/a` }],
@@ -294,6 +295,48 @@ describe('company directory', () => {
     expect((await change('wrong-password')).status).toBe(400);
     expect((await change('test-password-1')).status).toBe(204);
     expect((await viewer.call('post', '/auth/login').send({ email: viewer.email, password: 'another-password' })).status).toBe(200);
+  });
+});
+
+describe('files kept in the database', () => {
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200_000, 7)]);
+  const voice = Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(5000, 3)]);
+  const put = (who: Client, kind: string, body: Buffer) =>
+    who.call('post', `/workspaces/${workspaceId}/media?kind=${kind}`).set('content-type', 'application/octet-stream').send(body);
+
+  it('stores pictures and voice, serves them to members only, and lets the assignee finish', async () => {
+    const worker = await client('worker');
+    await invite(worker, 'member');
+    const first = await put(owner, 'image', png);
+    const second = await put(owner, 'image', png);
+    const clip = await put(owner, 'audio', voice);
+    expect([first.status, second.status, clip.status]).toEqual([201, 201, 201]);
+
+    const made = await owner.call('post', `/projects/${projectId}/tasks`).send({
+      title: 'with files', assignees: [worker.id], priority: 'critical',
+      images: [first.body.media, second.body.media], voiceNote: { ...clip.body.media, duration: 3 },
+    });
+    expect(made.status).toBe(201);
+    expect(made.body.task.images).toHaveLength(2);
+    expect(made.body.task.voiceNote.duration).toBe(3);
+
+    const url = made.body.task.images[0].url.replace('/api/v1', '');
+    const file = await worker.call('get', url);
+    expect(file.status).toBe(200);
+    expect(file.headers['content-type']).toBe('image/png');
+    expect(Buffer.compare(file.body, png)).toBe(0);
+    expect((await worker.call('get', url).set('range', 'bytes=0-3')).status).toBe(206);
+    expect((await outsider.call('get', url)).status).toBe(404);
+
+    const done = await worker.call('patch', `/tasks/${made.body.task.id}/move`).send({ status: 'done' });
+    expect(done.body.task.status).toBe('done');
+  });
+
+  it('rejects files that are not what they claim, are too large, or come from outsiders', async () => {
+    expect((await put(owner, 'image', Buffer.from('<script>alert(1)</script>'))).status).toBe(400);
+    expect((await put(owner, 'image', Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024)]))).status).toBe(413);
+    expect((await put(outsider, 'image', png)).status).toBe(404);
+    expect((await put(viewer, 'image', png)).status).toBe(403);
   });
 });
 

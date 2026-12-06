@@ -1,4 +1,4 @@
-import { Activity, Message, Notification, Task } from '../models';
+import { Activity, Media, Message, Notification, Task } from '../models';
 import { destroyAsset } from '../modules/uploads/cloudinary';
 
 const RETENTION_MS = 30 * 86_400_000;
@@ -31,5 +31,7 @@ export async function purgeExpired(now = Date.now()) {
   const messages = await Message.find({ deletedAt: { $ne: null, $lt: cutoff } });
   await destroyMessageAssets(messages);
   await Message.deleteMany({ _id: { $in: messages.map((m) => m._id) } });
+  // Files uploaded for something that was never saved.
+  await Media.deleteMany({ attached: false, createdAt: { $lt: new Date(now - 86_400_000) } });
 }
 

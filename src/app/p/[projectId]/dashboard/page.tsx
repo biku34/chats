@@ -39,7 +39,7 @@ export default function Insights() {
   const s = stats.data;
   const done = s?.byStatus.done ?? 0;
   return (
-    <Shell workspaceId={project?.workspaceId} projectId={projectId} title={project && <PageTitle sub="Insights">{project.name}</PageTitle>}
+    <Shell workspaceId={project?.workspaceId} title={project && <PageTitle sub="Insights">{project.name}</PageTitle>}
       tabs={<ViewTabs projectId={projectId} view="insights" />}>
       <div className="mx-auto max-w-4xl space-y-4">
         <ErrorNote>{stats.error && errorText(stats.error)}</ErrorNote>
@@ -58,7 +58,7 @@ export default function Insights() {
                 {project.statuses.map((st) => <Bar key={st.id} label={<><StatusIcon status={st.id} />{st.name}</>} n={s.byStatus[st.id] ?? 0} total={s.total} tone="bg-accent" />)}
               </section>
               <section className="card space-y-3 p-4">
-                <h2 className="text-sm font-semibold">By severity</h2>
+                <h2 className="text-sm font-semibold">By priority</h2>
                 {PRIORITIES.map((p) => <Bar key={p} label={PRIORITY_LABELS[p]} n={s.byPriority[p]} total={s.total} tone={SEVERITY[p].bar} />)}
               </section>
               <section className="card p-2">

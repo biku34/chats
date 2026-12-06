@@ -185,6 +185,24 @@ eventSchema.index({ room: 1, createdAt: 1 });
 const rateSchema = new Schema({ _id: String, hits: Number, resetAt: Date });
 rateSchema.index({ resetAt: 1 }, { expireAfterSeconds: 0 });
 
+/** File contents, when they are kept in the database rather than Cloudinary. */
+const fileSchema = new Schema(
+  {
+    workspaceId: ref('Workspace'),
+    uploaderId: ref('User'),
+    kind: { type: String, enum: ['image', 'audio'], required: true },
+    mime: { type: String, required: true },
+    format: { type: String, required: true },
+    bytes: { type: Number, required: true },
+    data: { type: Buffer, required: true },
+    attached: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+fileSchema.index({ workspaceId: 1 });
+fileSchema.index({ attached: 1, createdAt: 1 });
+export const Media = model('Media', fileSchema);
+
 export const LiveEvent = model('LiveEvent', eventSchema);
 export const RateHit = model('RateHit', rateSchema);
 export const User = model('User', userSchema);

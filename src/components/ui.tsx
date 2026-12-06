@@ -34,7 +34,7 @@ export function PriorityBadge({ priority }: { priority: Priority }) {
 
 export function SeveritySelect({ value, onChange, disabled }: { value: Priority; onChange: (p: Priority) => void; disabled?: boolean }) {
   return (
-    <div role="radiogroup" aria-label="Severity" className="inline-flex flex-wrap gap-0.5 rounded-lg bg-sunken p-0.5">
+    <div role="radiogroup" aria-label="Priority" className="inline-flex flex-wrap gap-0.5 rounded-lg bg-sunken p-0.5">
       {PRIORITIES.map((p) => (
         <button key={p} type="button" role="radio" aria-checked={value === p} disabled={disabled} onClick={() => onChange(p)}
           className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium disabled:cursor-default ${value === p ? `bg-raised shadow-soft ${SEVERITY[p].text}` : 'text-muted hover:text-fg'}`}>

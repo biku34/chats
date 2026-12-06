@@ -44,7 +44,7 @@ export function FilterBar({ value, onChange, statuses, members, labels, meId, se
       <div className="flex gap-2 overflow-x-auto p-0.5 lg:flex-wrap">
         <button type="button" className={`chip shrink-0 self-center ${mine ? 'chip-on' : ''}`} aria-pressed={mine} onClick={() => onChange({ ...value, assignee: mine ? '' : meId })}><Icon name="user" size={14} />My tickets</button>
         {select('status', 'Any status', statuses.map((s) => [s.id, s.name]))}
-        {select('priority', 'Any severity', PRIORITIES.map((p) => [p, PRIORITY_LABELS[p]]))}
+        {select('priority', 'Any priority', PRIORITIES.map((p) => [p, PRIORITY_LABELS[p]]))}
         {select('assignee', 'Any assignee', people)}
         {select('reporter', 'Raised by anyone', people)}
         {labels.length > 0 && select('label', 'Any label', labels.map((l) => [l, l]))}

@@ -20,11 +20,11 @@ export default function TicketPage() {
     );
   }
   return (
-    <Shell fill workspaceId={d.project.workspaceId} projectId={d.project.id}
+    <Shell fill workspaceId={d.project.workspaceId}
       title={<PageTitle sub="Ticket">{d.project.name}</PageTitle>}
-      actions={<Link className="btn" href={`/p/${d.project.id}`}><Icon name="chevronLeft" /><span className="hidden sm:inline">Back to tracker</span></Link>}>
+      actions={<Link className="btn" href={`/w/${d.project.workspaceId}`}><Icon name="chevronLeft" /><span className="hidden sm:inline">Dashboard</span></Link>}>
       <div className="safe-bottom min-h-0 flex-1">
-        <TicketView split taskId={taskId} onGone={(projectId) => router.replace(`/p/${projectId}`)} />
+        <TicketView split taskId={taskId} onGone={() => router.replace(`/w/${d.project.workspaceId}`)} />
       </div>
     </Shell>
   );

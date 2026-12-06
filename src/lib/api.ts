@@ -30,8 +30,9 @@ const refresh = () =>
 async function send(method: string, path: string, body?: unknown) {
   const headers: Record<string, string> = {};
   if (method !== 'GET') headers['x-csrf-token'] = await csrfToken();
-  if (body !== undefined) headers['content-type'] = 'application/json';
-  return fetch(`/api/v1${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  const file = body instanceof Blob;
+  if (body !== undefined) headers['content-type'] = file ? body.type || 'application/octet-stream' : 'application/json';
+  return fetch(`/api/v1${path}`, { method, headers, body: body === undefined ? undefined : file ? body : JSON.stringify(body) });
 }
 
 export async function api<T = void>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {

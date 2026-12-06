@@ -24,7 +24,3 @@ export const useProjects = (workspaceId: string) =>
 
 export const useProject = (projectId: string) =>
   useQuery({ queryKey: ['project', projectId], queryFn: () => api<{ project: ProjectDto; role: Role }>(`/projects/${projectId}`) });
-
-/** False until media storage is configured; attachments are then recorded as placeholders. */
-export const useUploadsReady = () =>
-  useQuery({ queryKey: ['uploads'], staleTime: 5 * 60_000, queryFn: () => api<{ ready: boolean }>('/uploads/status').then((r) => r.ready) }).data ?? false;

@@ -7,9 +7,9 @@ import { configured, signUpload } from './cloudinary';
 
 export const uploadRouter = Router();
 
-/** Lets the interface fall back to attachment placeholders until storage is connected. */
+/** Tells the browser where to send files. */
 uploadRouter.get('/uploads/status', (_req, res) => {
-  res.json({ ready: configured() });
+  res.json({ storage: configured() ? 'cloudinary' : 'database' });
 });
 
 uploadRouter.post(

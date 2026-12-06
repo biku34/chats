@@ -6,7 +6,7 @@ import { Deadline } from './ticket-stream';
 import { Empty, PriorityBadge, StatusIcon } from './ui';
 
 type Column = 'key' | 'title' | 'priority' | 'status' | 'assignee' | 'due' | 'updated';
-const HEADINGS: [Column, string][] = [['key', 'Key'], ['title', 'Title'], ['priority', 'Severity'], ['status', 'Status'], ['assignee', 'Assignee'], ['due', 'Deadline'], ['updated', 'Updated']];
+const HEADINGS: [Column, string][] = [['key', 'Key'], ['title', 'Title'], ['priority', 'Priority'], ['status', 'Status'], ['assignee', 'Assignee'], ['due', 'Deadline'], ['updated', 'Updated']];
 
 export function ListView({ tasks, statuses, members, onOpen }: { tasks: TaskDto[]; statuses: StatusDto[]; members: MemberDto[]; onOpen: (id: string) => void }) {
   const [sort, setSort] = useState<{ column: Column; direction: 1 | -1 }>({ column: 'updated', direction: -1 });

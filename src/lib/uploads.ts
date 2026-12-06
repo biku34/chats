@@ -1,5 +1,6 @@
 import { IMAGE_MIME, LIMITS, type MediaInput } from '@/shared';
 import { api } from './api';
+import { compressImage } from './compress';
 
 interface Signature {
   uploadUrl: string;
@@ -9,20 +10,27 @@ interface Signature {
 
 export function imageProblem(file: File) {
   if (!IMAGE_MIME.includes(file.type)) return `${file.name}: use JPG, PNG, WebP or GIF`;
-  if (file.size > LIMITS.imageBytes) return `${file.name}: images must be 10 MB or smaller`;
+  if (file.size > LIMITS.imageBytes) return `${file.name}: images must be 25 MB or smaller`;
   return null;
 }
 
+/** Compresses pictures, then sends the file to Cloudinary if configured, otherwise to the database. */
 export async function upload(
   workspaceId: string,
   kind: 'image' | 'audio',
-  file: Blob,
+  original: Blob,
   duration?: number,
 ): Promise<MediaInput> {
-  const { uploadUrl, maxBytes, fields } = await api<Signature>('/uploads/sign', {
-    method: 'POST',
-    body: { kind, workspaceId },
-  });
+  const file = kind === 'image' ? await compressImage(original) : original;
+  const { storage } = await api<{ storage: 'cloudinary' | 'database' }>('/uploads/status');
+
+  if (storage === 'database') {
+    if (file.size > LIMITS.storedBytes) throw new Error(`${kind === 'image' ? 'Images' : 'Audio files'} must be 4 MB or smaller`);
+    const { media } = await api<{ media: MediaInput }>(`/workspaces/${workspaceId}/media?kind=${kind}`, { method: 'POST', body: file });
+    return { ...media, ...(kind === 'audio' ? { duration } : {}) };
+  }
+
+  const { uploadUrl, maxBytes, fields } = await api<Signature>('/uploads/sign', { method: 'POST', body: { kind, workspaceId } });
   if (file.size > maxBytes) throw new Error('That file is too large');
   const form = new FormData();
   Object.entries(fields).forEach(([k, v]) => form.append(k, String(v)));

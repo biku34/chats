@@ -112,7 +112,7 @@ function Tracker() {
   const open = scoped.filter((t) => t.status !== 'done').length;
 
   return (
-    <Shell fill workspaceId={p?.workspaceId} projectId={projectId} person={withId}
+    <Shell fill workspaceId={p?.workspaceId}
       title={p && <PageTitle sub={person ? `Tickets with ${person.name} · visible to the team` : `${open} open · ${members.length} ${members.length === 1 ? 'person' : 'people'}`}>{person ? person.name : p.name}</PageTitle>}
       tabs={<ViewTabs projectId={projectId} view={view} onView={(v) => go({ view: v === 'chat' ? null : v })} />}
       actions={canCreate && view !== 'chat' && <button type="button" className="btn btn-primary" aria-label="New ticket" onClick={() => setCreating(true)}><Icon name="plus" /><span className="hidden sm:inline">New ticket</span></button>}>

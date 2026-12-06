@@ -4,7 +4,6 @@ import Markdown from 'react-markdown';
 import { LIMITS, type MemberDto, type ProjectDto, type TaskDto, type UpdateTaskInput } from '@/shared';
 import { errorText } from '@/lib/api';
 import { parseLabels, when } from '@/lib/format';
-import { useUploadsReady } from '@/lib/queries';
 import { upload } from '@/lib/uploads';
 import { AudioPlayer, VoiceRecorder, type Recording } from './audio';
 import { DeadlinePicker } from './date-picker';
@@ -18,7 +17,6 @@ export function TaskDetails({ task, project, members, canEdit, canMove, save }: 
   save: (patch: UpdateTaskInput) => Promise<boolean>;
 }) {
   const toast = useToast();
-  const ready = useUploadsReady();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description);
@@ -71,7 +69,7 @@ export function TaskDetails({ task, project, members, canEdit, canMove, save }: 
 
       <dl className="grid grid-cols-[6rem_1fr] items-center gap-x-3 gap-y-3 rounded-xl border border-line bg-sunken/40 p-3.5 text-xs text-muted">
         <dt>Status</dt><dd><StatusSelect statuses={project.statuses} value={task.status} disabled={!canMove} onChange={(status) => void save({ status })} /></dd>
-        <dt>Severity</dt><dd><SeveritySelect disabled={!canEdit} value={task.priority} onChange={(priority) => void save({ priority })} /></dd>
+        <dt>Priority</dt><dd><SeveritySelect disabled={!canEdit} value={task.priority} onChange={(priority) => void save({ priority })} /></dd>
         <dt>Deadline</dt><dd><DeadlinePicker value={task.dueDate} disabled={!canEdit} done={task.status === 'done'} onChange={(dueDate) => void save({ dueDate })} /></dd>
         <dt>Assignees</dt><dd><MemberPicker disabled={!canEdit} members={members.filter((m) => m.role !== 'viewer')} value={task.assignees} onChange={(assignees) => void save({ assignees })} /></dd>
         <dt>Labels</dt><dd>
@@ -91,7 +89,7 @@ export function TaskDetails({ task, project, members, canEdit, canMove, save }: 
         <ImageGrid images={task.images} onRemove={canEdit ? (id) => confirm('Remove this image?') && void save({ images: task.images.filter((i) => i.publicId !== id) }) : undefined} />
         <Placeholders items={task.placeholders} onRemove={canEdit ? (index) => void save({ placeholders: task.placeholders.filter((_, i) => i !== index) }) : undefined} />
         {!task.voiceNote && !task.images.length && !task.placeholders.length && <p className="text-[13px] text-muted">None.</p>}
-        {canEdit && (ready ? (
+        {canEdit && (
           <details>
             <summary className="text-[13px] font-semibold text-accent">Add attachments</summary>
             <div className="mt-2 space-y-2">
@@ -102,7 +100,7 @@ export function TaskDetails({ task, project, members, canEdit, canMove, save }: 
               </button>
             </div>
           </details>
-        ) : <p className="text-xs text-muted">Uploads switch on once media storage is connected.</p>)}
+        )}
       </div>
     </div>
   );

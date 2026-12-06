@@ -16,35 +16,27 @@ A manager sends "can someone fix this?" with a screenshot. A deadline is mention
 
 ## The idea
 
-SAM makes the message *be* the ticket.
-
-Write one line. Pick how severe it is and when it's due. It lands in the team's tracker as a numbered ticket with its own conversation, and everyone watching sees it the moment you press send.
+SAM does two things, and does them properly: **hand out a task**, and **know when it's done.**
 
 ## How it works
 
-**1. Open your company's workspace.** Create it once. Colleagues on your company email domain appear in the directory, ready to be added. No spreadsheet of invitations.
+**1. Post it.** Write what needs doing, add as many screenshots as it takes or just record a voice note, set the priority and choose who it's for.
 
-**2. Talk in tasks.** Each tracker reads like a group chat. Each person has their own view, so handing someone work is as natural as messaging them.
+**2. They see it.** The task appears on their dashboard straight away, urgent work first.
 
-**3. Say what matters.** Severity, deadline from a calendar, assignees, notes, photos and voice notes, all from the same composer.\*
-
-**4. Follow it to done.** Reply on the ticket, move it across the board, and see what is overdue before anyone has to ask.
+**3. They tap Done.** Both dashboards update. No status meeting, no "any update?" message.
 
 ## What you get
 
 | | |
 |---|---|
-| **Chat-first tickets** | Type a line, get a tracked ticket with a short ID like `WEB-12`. |
-| **A conversation on every ticket** | Replies, @mentions and a history of every change, in one place. |
-| **Deadlines that stay visible** | A real calendar, one-tap shortcuts and unmissable overdue flags. |
-| **Severity at a glance** | Critical to low, readable without opening anything. |
-| **Chat, board and list** | Three views of the same work, always in step. |
-| **Live updates** | New tickets and replies appear without refreshing. |
-| **Insights** | Open, completed and overdue work, summarised per tracker. |
-| **Your team, controlled** | Owners, admins, members and read-only viewers. |
-| **In your pocket** | Install it on a phone or desktop and use it like a native app. Light and dark. |
-
-\* Photo and voice-note storage switches on once media storage is connected. Until then, tickets keep a labelled placeholder.
+| **Text, photos and voice** | Several images and a voice note on one task. Photos are compressed automatically while staying sharp. |
+| **Clear priority** | Critical, high, medium or low, readable at a glance. |
+| **Deadlines** | Picked from a calendar, with overdue work flagged. |
+| **Two simple dashboards** | One for the person assigning, one for the person delivering. Open and Done. |
+| **Live updates** | New and finished tasks appear without refreshing. |
+| **Replies when needed** | Each task has its own short conversation. |
+| **In your pocket** | Install it on a phone or desktop. Light and dark. |
 
 ## Why SAM
 
@@ -52,13 +44,12 @@ Write one line. Pick how severe it is and when it's due. It lands in the team's 
 |---|:---:|:---:|:---:|
 | Takes seconds to raise a task | ✓ | | **✓** |
 | Nothing gets lost | | ✓ | **✓** |
-| Discussion lives with the work | | Partly | **✓** |
 | Anyone can use it on day one | ✓ | | **✓** |
 
 ## Who it's for
 
-Small, fast teams where one person hands out work and others deliver it: studios, agencies, operations teams and early-stage startups that have outgrown a chat group but don't want a process to manage.
+Small teams where one person hands out work and others deliver it.
 
 ---
 
-<p align="center"><b>SAM.</b> Say it once. Track it to done.</p>
+<p align="center"><b>SAM.</b> Post it. Get it done.</p>

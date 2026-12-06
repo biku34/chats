@@ -33,6 +33,9 @@ export default function Home() {
   const list = workspaces.data ?? [];
   const first = workspaces.isSuccess && !list.length;
   const form = first || adding;
+  // With one workspace there is nothing to choose: go to its dashboard.
+  const only = list.length === 1 ? list[0]!.id : null;
+  useEffect(() => { if (only && !new URLSearchParams(window.location.search).has('new')) router.replace(`/w/${only}`); }, [only]);
 
   return (
     <Shell>

@@ -4,7 +4,6 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { IMAGE_MIME, LIMITS, type MemberDto, type MessageDto, type SendMessageInput } from '@/shared';
 import { api, errorText } from '@/lib/api';
 import { time, when } from '@/lib/format';
-import { useUploadsReady } from '@/lib/queries';
 import { useLiveEvents } from '@/lib/realtime';
 import { imageProblem, upload } from '@/lib/uploads';
 import { AudioPlayer, VoiceRecorder, type Recording } from './audio';
@@ -197,7 +196,6 @@ function Composer({ workspaceId, members, meId, queue }: {
   workspaceId: string; members: MemberDto[]; meId: string; queue: (label: string, build: () => Promise<SendMessageInput>) => void;
 }) {
   const toast = useToast();
-  const ready = useUploadsReady();
   const [text, setText] = useState('');
   const [recording, setRecording] = useState(false);
   const [voice, setVoice] = useState<Recording | null>(null);
@@ -238,24 +236,18 @@ function Composer({ workspaceId, members, meId, queue }: {
         </div>
       )}
       <div className="flex items-end gap-1.5">
-        {ready ? (
-          <>
-            <label className="btn btn-ghost btn-icon cursor-pointer focus-within:outline-2" title="Send images">
-              <Icon name="image" size={18} /><span className="sr-only">Send images</span>
-              <input type="file" multiple accept={IMAGE_MIME.join(',')} className="sr-only" onChange={(e) => {
-                for (const file of [...(e.target.files ?? [])].slice(0, LIMITS.images)) {
-                  const problem = imageProblem(file);
-                  if (problem) toast(problem);
-                  else queue(`Photo: ${file.name}`, async () => ({ type: 'image', image: await upload(workspaceId, 'image', file) }));
-                }
-                e.target.value = '';
-              }} />
-            </label>
-            <button type="button" className="btn btn-ghost btn-icon" aria-label="Voice message" aria-pressed={recording} onClick={() => { setRecording(!recording); setVoice(null); }}><Icon name="mic" size={18} /></button>
-          </>
-        ) : (
-          <button type="button" className="btn btn-ghost btn-icon opacity-50" aria-label="Photos and voice messages" onClick={() => toast('Photos and voice messages switch on once media storage is connected')}><Icon name="image" size={18} /></button>
-        )}
+        <label className="btn btn-ghost btn-icon cursor-pointer focus-within:outline-2" title="Send images">
+          <Icon name="image" size={18} /><span className="sr-only">Send images</span>
+          <input type="file" multiple accept={IMAGE_MIME.join(',')} className="sr-only" onChange={(e) => {
+            for (const file of [...(e.target.files ?? [])].slice(0, LIMITS.images)) {
+              const problem = imageProblem(file);
+              if (problem) toast(problem);
+              else queue(`Photo: ${file.name}`, async () => ({ type: 'image', image: await upload(workspaceId, 'image', file) }));
+            }
+            e.target.value = '';
+          }} />
+        </label>
+        <button type="button" className="btn btn-ghost btn-icon" aria-label="Voice message" aria-pressed={recording} onClick={() => { setRecording(!recording); setVoice(null); }}><Icon name="mic" size={18} /></button>
         <textarea
           ref={input} rows={1} className="field max-h-32 resize-none rounded-2xl [field-sizing:content]" aria-label="Message" placeholder="Message… @ to mention"
           maxLength={LIMITS.message} value={text} onChange={(e) => setText(e.target.value)}

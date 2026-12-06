@@ -6,9 +6,9 @@ import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { changePasswordSchema, type NotificationDto, type UserDto } from '@/shared';
 import { api, errorText } from '@/lib/api';
 import { when } from '@/lib/format';
-import { useMe, useMembers, useProjects, useWorkspaces } from '@/lib/queries';
+import { useMe, useWorkspaces } from '@/lib/queries';
 import { closeRealtime, useLiveEvents } from '@/lib/realtime';
-import { Icon, Logo } from './icons';
+import { Icon, Logo, type IconName } from './icons';
 import { useToast } from './providers';
 import { useInstall } from './pwa';
 import { Avatar, ErrorNote, Loading, Modal, Popover } from './ui';
@@ -135,18 +135,14 @@ function UserMenu({ me, compact }: { me: UserDto; compact?: boolean }) {
   );
 }
 
-function Sidebar({ me, workspaceId, projectId, person, onNavigate }: {
-  me: UserDto; workspaceId: string; projectId?: string; person?: string | null; onNavigate: () => void;
-}) {
+function Sidebar({ me, workspaceId, onNavigate }: { me: UserDto; workspaceId: string; onNavigate: () => void }) {
   const workspaces = useWorkspaces().data ?? [];
-  const projects = (useProjects(workspaceId).data ?? []).filter((p) => !p.archived);
-  const members = useMembers(workspaceId).data ?? [];
-  const path = usePathname();
+  const path = usePathname() ?? '';
   const router = useRouter();
   const workspace = workspaces.find((w) => w.id === workspaceId);
-  const canManage = workspace?.role === 'owner' || workspace?.role === 'admin';
-  const space = projectId ?? projects[0]?.id;
-  const others = members.filter((m) => m.userId !== me.id);
+  const link = (href: string, icon: IconName, label: string) => (
+    <Link href={href} aria-current={path === href ? 'page' : undefined} className={`nav-item ${path === href ? 'nav-on' : ''}`}><Icon name={icon} className="text-faint" />{label}</Link>
+  );
 
   return (
     <nav aria-label="Workspace" onClick={(e) => (e.target as HTMLElement).closest('a') && onNavigate()} className="safe-top flex h-full flex-col bg-panel">
@@ -166,32 +162,9 @@ function Sidebar({ me, workspaceId, projectId, person, onNavigate }: {
         </Popover>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-2.5 pb-3">
-        <div className="space-y-0.5">
-          <div className="flex items-center justify-between px-2.5 pb-1">
-            <span className="eyebrow">Trackers</span>
-            {canManage && <Link href={`/w/${workspaceId}?new=1`} className="btn btn-ghost btn-icon btn-sm" aria-label="New tracker"><Icon name="plus" size={14} /></Link>}
-          </div>
-          {projects.map((p) => (
-            <Link key={p.id} href={`/p/${p.id}`} aria-current={p.id === projectId && !person ? 'page' : undefined} className={`nav-item ${p.id === projectId && !person ? 'nav-on' : ''}`}>
-              <Icon name="hash" className="text-faint" /><span className="flex-1 truncate">{p.name}</span><span className="font-mono text-[10px] text-faint">{p.key}</span>
-            </Link>
-          ))}
-          {!projects.length && <p className="px-2.5 py-1 text-xs text-muted">No trackers yet.</p>}
-        </div>
-
-        <div className="space-y-0.5">
-          <div className="flex items-center justify-between px-2.5 pb-1">
-            <span className="eyebrow">People</span>
-            {canManage && <Link href={`/w/${workspaceId}/people`} className="btn btn-ghost btn-icon btn-sm" aria-label="Add people"><Icon name="plus" size={14} /></Link>}
-          </div>
-          {space && others.map((m) => (
-            <Link key={m.userId} href={`/p/${space}?with=${m.userId}`} aria-current={person === m.userId ? 'page' : undefined} className={`nav-item ${person === m.userId ? 'nav-on' : ''}`}>
-              <Avatar name={m.name} size="sm" /><span className="truncate">{m.name}</span>
-            </Link>
-          ))}
-          <Link href={`/w/${workspaceId}/people`} className={`nav-item ${path?.endsWith('/people') ? 'nav-on' : ''}`}><Icon name="users" className="text-faint" />Team directory</Link>
-        </div>
+      <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2.5 pb-3">
+        {link(`/w/${workspaceId}`, 'board', 'Dashboard')}
+        {link(`/w/${workspaceId}/people`, 'users', 'Team')}
       </div>
 
       <div className="safe-bottom border-t border-line p-2.5"><UserMenu me={me} /></div>
@@ -203,14 +176,14 @@ function Sidebar({ me, workspaceId, projectId, person, onNavigate }: {
  * Signed-in app frame. With a workspace it shows the sidebar (a drawer on small screens).
  * Redirects to login, through the query cache, when there is no session.
  */
-export function Shell({ children, workspaceId, projectId, person, title, tabs, actions, fill }: {
+export function Shell({ children, workspaceId, title, tabs, actions, fill }: {
   children: ReactNode; workspaceId?: string; projectId?: string; person?: string | null;
   title?: ReactNode; tabs?: ReactNode; actions?: ReactNode; fill?: boolean;
 }) {
   const me = useMe();
   const path = usePathname();
   const [drawer, setDrawer] = useState(false);
-  useEffect(() => setDrawer(false), [path, person]);
+  useEffect(() => setDrawer(false), [path]);
 
   if (me.isError) return <div className="p-6"><ErrorNote>{errorText(me.error)}</ErrorNote></div>;
   if (!me.data) return <Loading />;
@@ -229,7 +202,7 @@ export function Shell({ children, workspaceId, projectId, person, title, tabs, a
     );
   }
 
-  const sidebar = <Sidebar me={me.data} workspaceId={workspaceId} projectId={projectId} person={person} onNavigate={() => setDrawer(false)} />;
+  const sidebar = <Sidebar me={me.data} workspaceId={workspaceId} onNavigate={() => setDrawer(false)} />;
   return (
     <div className="flex h-dvh overflow-hidden">
       <aside className="hidden w-64 shrink-0 border-r border-line lg:block">{sidebar}</aside>

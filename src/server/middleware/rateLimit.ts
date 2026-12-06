@@ -43,4 +43,4 @@ const limiter = (name: string, limit: number, byUser: boolean) =>
 export const authLimiter = limiter('auth', 5, false);
 export const sessionLimiter = limiter('session', 60, false);
 export const apiLimiter = limiter('api', 100, true);
-export const uploadLimiter = limiter('upload', 20, true);
+export const uploadLimiter = limiter('upload', 60, true);

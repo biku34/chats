@@ -10,7 +10,7 @@ import { atLeast, roleOf, workspaceAccess } from '../../lib/access';
 import { domainOf, onDomain } from '../../lib/domain';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
 import { h, idParam, parse } from '../../lib/http';
-import { Audit, Invite, Project, Task, User, Workspace, type WorkspaceDoc } from '../../models';
+import { Audit, Invite, Media, Project, Task, User, Workspace, type WorkspaceDoc } from '../../models';
 import { accessChanged } from '../../realtime/events';
 import { randomToken, sha256 } from '../auth/tokens';
 
@@ -59,6 +59,7 @@ workspaceRouter.delete(
     await purgeTasks(await Task.find({ workspaceId: workspace._id }));
     await Project.deleteMany({ workspaceId: workspace._id });
     await Invite.deleteMany({ workspaceId: workspace._id });
+    await Media.deleteMany({ workspaceId: workspace._id });
     await workspace.deleteOne();
     await Promise.all(workspace.members.map((m) => accessChanged(m.userId)));
     res.status(204).end();

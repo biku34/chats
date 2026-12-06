@@ -17,6 +17,7 @@ import { messageRouter } from './modules/messages/routes';
 import { notificationRouter } from './modules/notifications/routes';
 import { projectRouter } from './modules/projects/routes';
 import { taskRouter } from './modules/tasks/routes';
+import { mediaRouter, mediaUploadRouter } from './modules/uploads/database';
 import { uploadRouter } from './modules/uploads/routes';
 import { workspaceRouter } from './modules/workspaces/routes';
 import { streamRouter } from './realtime/routes';
@@ -48,8 +49,9 @@ export function createApp() {
   );
   api.use(csrfProtection);
   api.use(authRouter);
-  api.use(requireAuth, apiLimiter);
-  api.use(streamRouter, workspaceRouter, projectRouter, taskRouter, messageRouter, uploadRouter, notificationRouter);
+  // File reads come before the API limit: one screen can show many pictures.
+  api.use(requireAuth, mediaRouter, apiLimiter);
+  api.use(streamRouter, workspaceRouter, projectRouter, taskRouter, messageRouter, uploadRouter, mediaUploadRouter, notificationRouter);
   app.use('/api/v1', api);
 
   app.use((_req, _res, next) => next(notFound('Route')));
