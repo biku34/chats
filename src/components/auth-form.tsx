@@ -49,7 +49,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   }
 
   return (
-    <main className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
+    <main className="safe-x grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
       <section className="relative hidden flex-col justify-between overflow-hidden bg-[#15132e] p-12 text-white lg:flex">
         <div aria-hidden="true" className="absolute -left-40 -top-40 size-[34rem] rounded-full bg-[#6d63f5]/35 blur-3xl" />
         <div aria-hidden="true" className="absolute -bottom-48 right-[-8rem] size-[30rem] rounded-full bg-[#2dd4bf]/20 blur-3xl" />

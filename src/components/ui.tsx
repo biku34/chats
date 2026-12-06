@@ -107,7 +107,10 @@ export function Popover({ trigger, children, label, className = 'chip', align = 
       if (!el || !anchor) return;
       // Phones get a bottom sheet; larger screens anchor to the button and flip when short of room.
       if (window.innerWidth < 640) {
-        Object.assign(el.style, { left: '8px', right: '8px', top: 'auto', bottom: '8px', width: 'auto', visibility: 'visible' });
+        Object.assign(el.style, {
+          left: 'max(8px, env(safe-area-inset-left))', right: 'max(8px, env(safe-area-inset-right))',
+          top: 'auto', bottom: 'max(8px, env(safe-area-inset-bottom))', width: 'auto', visibility: 'visible',
+        });
         return;
       }
       Object.assign(el.style, { right: 'auto', bottom: 'auto', width: '' });

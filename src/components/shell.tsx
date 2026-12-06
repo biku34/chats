@@ -190,7 +190,7 @@ export function Shell({ children, workspaceId, title, tabs, actions, fill }: {
 
   if (!workspaceId) {
     return (
-      <div className="flex min-h-dvh flex-col">
+      <div className="safe-x flex min-h-dvh flex-col">
         <header className="safe-top sticky top-0 z-20 border-b border-line bg-panel/85 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-5xl items-center gap-2.5 px-4">
             <Link href="/" className="flex items-center gap-2.5 font-bold tracking-tight"><Logo />SAM</Link>
@@ -204,12 +204,12 @@ export function Shell({ children, workspaceId, title, tabs, actions, fill }: {
 
   const sidebar = <Sidebar me={me.data} workspaceId={workspaceId} onNavigate={() => setDrawer(false)} />;
   return (
-    <div className="flex h-dvh overflow-hidden">
+    <div className="safe-x flex h-dvh overflow-hidden">
       <aside className="hidden w-64 shrink-0 border-r border-line lg:block">{sidebar}</aside>
       {drawer && (
         <div className="fixed inset-0 z-40 lg:hidden" onKeyDown={(e) => e.key === 'Escape' && setDrawer(false)}>
           <button type="button" className="absolute inset-0 animate-fade bg-black/50 backdrop-blur-sm" aria-label="Close menu" onClick={() => setDrawer(false)} />
-          <aside className="relative h-full w-[min(19rem,85vw)] animate-drawer border-r border-line shadow-lift">{sidebar}</aside>
+          <aside className="relative h-full w-[min(19rem,85vw)] animate-drawer border-r border-line bg-panel pl-[env(safe-area-inset-left)] shadow-lift">{sidebar}</aside>
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">

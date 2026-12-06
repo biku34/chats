@@ -91,9 +91,11 @@ function Dashboard({ project, members, meId, role }: { project: ProjectDto; memb
   );
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 pb-6">
+    // Wide screens: the new task stays put on the left while the list scrolls on the right.
+    <div className={`mx-auto flex flex-col gap-5 pb-6 ${admin ? 'max-w-2xl lg:grid lg:h-full lg:max-w-7xl lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-6 lg:pb-0' : 'max-w-2xl'}`}>
       {admin && (
-        <section aria-label="New task" className="space-y-2">
+        <section aria-label="New task" className="space-y-2 lg:min-h-0 lg:overflow-y-auto lg:p-1">
+          <h2 className="eyebrow hidden lg:flex lg:h-11 lg:items-center">New task</h2>
           {!workers.length && (
             <p className="rounded-xl border border-accent/30 bg-accent/8 p-3 text-[13px]">
               Add the person who will do the work first. <Link className="font-semibold text-accent underline" href={`/w/${project.workspaceId}/people`}>Open Team</Link>
@@ -103,63 +105,70 @@ function Dashboard({ project, members, meId, role }: { project: ProjectDto; memb
         </section>
       )}
 
-      <div role="tablist" className="flex gap-1 rounded-xl bg-sunken p-1">
-        {tabButton('open', admin ? 'Open' : 'To do', open.length)}
-        {tabButton('done', 'Done', done.length)}
-      </div>
+      <section aria-label="Tasks" className={`flex flex-col gap-3 ${admin ? 'lg:min-h-0' : ''}`}>
+        {/* Stays in reach while the list moves under it, whether the page or the column is scrolling. */}
+        <div className={`sticky -top-3 z-10 -mx-3 -my-2 shrink-0 bg-bg px-3 py-2 sm:-top-6 sm:-mx-6 sm:px-6 ${admin ? 'lg:static lg:m-0 lg:p-0' : ''}`}>
+          <div role="tablist" className="flex gap-1 rounded-xl bg-sunken p-1">
+            {tabButton('open', admin ? 'Open' : 'To do', open.length)}
+            {tabButton('done', 'Done', done.length)}
+          </div>
+        </div>
 
-      <ErrorNote>{tasks.error && errorText(tasks.error)}</ErrorNote>
-      {tasks.isLoading && <Loading />}
-      {tasks.data && !list.length && (
-        <Empty icon="check" title={tab === 'done' ? 'Nothing finished yet' : admin ? 'No open tasks' : 'You’re all caught up'}>
-          {tab === 'open' ? (admin ? 'Post a task above and it appears here.' : 'New tasks assigned to you appear here automatically.') : 'Completed tasks are listed here.'}
-        </Empty>
-      )}
+        <div className={`space-y-3 ${admin ? 'lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:p-1 lg:pb-4' : ''}`}>
+          <ErrorNote>{tasks.error && errorText(tasks.error)}</ErrorNote>
+          {tasks.isLoading && <Loading />}
+          {tasks.data && !list.length && (
+            <Empty icon="check" title={tab === 'done' ? 'Nothing finished yet' : admin ? 'No open tasks' : 'You’re all caught up'}>
+              {tab === 'open' ? (admin ? 'Post a task above and it appears here.' : 'New tasks assigned to you appear here automatically.') : 'Completed tasks are listed here.'}
+            </Empty>
+          )}
 
-      <ul className="space-y-3">
-        {list.map((t) => {
-          const finished = t.status === 'done';
-          const canFinish = admin || (role === 'member' && t.assignees.includes(meId));
-          return (
-            <li key={t.id} className="card relative animate-rise overflow-hidden transition-shadow hover:shadow-lift">
-              <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${finished ? 'bg-emerald-500' : SEVERITY[t.priority].bar}`} />
-              <div className="space-y-3 p-4 pl-5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <PriorityBadge priority={t.priority} />
-                  {finished
-                    ? <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"><Icon name="check" size={12} />Done · {when(t.updatedAt)}</span>
-                    : <Deadline task={t} />}
-                  <span className="ml-auto font-mono text-[11px] text-faint">{t.key}</span>
-                </div>
-                <div>
-                  <h2 className={`break-words text-base font-semibold leading-snug ${finished ? 'text-muted' : ''}`}>{t.title}</h2>
-                  {t.description && t.description !== t.title && <p className="mt-1 whitespace-pre-line break-words text-sm text-muted">{t.description}</p>}
-                </div>
-                <ImageGrid images={t.images} />
-                {t.voiceNote && <AudioPlayer src={t.voiceNote.url} duration={t.voiceNote.duration} />}
-                <Placeholders items={t.placeholders} />
-                <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-                  <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
-                    <Avatar size="sm" name={nameOf(admin ? t.assignees[0] ?? t.reporterId : t.reporterId)} />
-                    <span className="truncate">{admin ? (t.assignees.length ? `For ${t.assignees.map(nameOf).join(', ')}` : 'Unassigned') : `From ${nameOf(t.reporterId)}`} · {when(t.createdAt)}</span>
-                  </span>
-                  <span className="ml-auto flex gap-2">
-                    <button type="button" className="btn btn-ghost" onClick={() => setOpenId(t.id)}><Icon name="chat" />{t.commentCount || 'Reply'}</button>
-                    {canFinish && (finished
-                      ? <button type="button" className="btn" disabled={saving === t.id} onClick={() => void setDone(t, false)}>Reopen</button>
-                      : <button type="button" className="btn btn-primary" disabled={saving === t.id} onClick={() => void setDone(t, true)}><Icon name="check" />{saving === t.id ? 'Saving…' : 'Done'}</button>)}
-                  </span>
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+          <ul className="space-y-3">
+            {list.map((t) => {
+              const finished = t.status === 'done';
+              const canFinish = admin || (role === 'member' && t.assignees.includes(meId));
+              return (
+                <li key={t.id} className="card relative animate-rise overflow-hidden transition-shadow hover:shadow-lift">
+                  <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${finished ? 'bg-emerald-500' : SEVERITY[t.priority].bar}`} />
+                  <div className="space-y-3 p-4 pl-5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <PriorityBadge priority={t.priority} />
+                      {finished
+                        ? <span className="inline-flex items-center gap-1 rounded-md bg-emerald-500/12 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"><Icon name="check" size={12} />Done · {when(t.updatedAt)}</span>
+                        : <Deadline task={t} />}
+                      <span className="ml-auto font-mono text-[11px] text-faint">{t.key}</span>
+                    </div>
+                    <div>
+                      <h2 className={`break-words text-base font-semibold leading-snug ${finished ? 'text-muted' : ''}`}>{t.title}</h2>
+                      {t.description && t.description !== t.title && <p className="mt-1 whitespace-pre-line break-words text-sm text-muted">{t.description}</p>}
+                    </div>
+                    <ImageGrid images={t.images} />
+                    {t.voiceNote && <AudioPlayer src={t.voiceNote.url} duration={t.voiceNote.duration} />}
+                    <Placeholders items={t.placeholders} />
+                    <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                      <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
+                        <Avatar size="sm" name={nameOf(admin ? t.assignees[0] ?? t.reporterId : t.reporterId)} />
+                        <span className="truncate">{admin ? (t.assignees.length ? `For ${t.assignees.map(nameOf).join(', ')}` : 'Unassigned') : `From ${nameOf(t.reporterId)}`} · {when(t.createdAt)}</span>
+                      </span>
+                      <span className="ml-auto flex gap-2">
+                        <button type="button" className="btn btn-ghost" onClick={() => setOpenId(t.id)}><Icon name="chat" />{t.commentCount || 'Reply'}</button>
+                        {canFinish && (finished
+                          ? <button type="button" className="btn" disabled={saving === t.id} onClick={() => void setDone(t, false)}>Reopen</button>
+                          : <button type="button" className="btn btn-primary" disabled={saving === t.id} onClick={() => void setDone(t, true)}><Icon name="check" />{saving === t.id ? 'Saving…' : 'Done'}</button>)}
+                      </span>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </section>
 
       {openId && (
         <div className="fixed inset-0 z-40">
           <button type="button" aria-label="Close task" className="absolute inset-0 animate-fade bg-black/50" onClick={() => setOpenId(null)} />
-          <aside className="safe-bottom safe-top absolute inset-y-0 right-0 w-full animate-slide bg-panel shadow-lift sm:w-[28rem]">
+          <aside className="safe-bottom safe-top absolute inset-y-0 right-0 w-full animate-slide bg-panel pr-[env(safe-area-inset-right)] shadow-lift sm:w-[28rem]">
             <TicketView key={openId} taskId={openId} onClose={() => setOpenId(null)} onGone={() => setOpenId(null)} />
           </aside>
         </div>

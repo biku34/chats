@@ -125,9 +125,9 @@ export const TicketComposer = forwardRef<ComposerHandle, Props>(function TicketC
         </div>
       )}
       <div className="px-3"><ErrorNote>{error}</ErrorNote></div>
-      <div className="flex items-center gap-1.5 p-2.5">
-        {/* One swipeable row on phones, so the composer stays short. */}
-        <div className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto p-0.5 [scrollbar-width:none] sm:flex-wrap [&>*]:shrink-0">
+      <div className={`flex items-center gap-1.5 p-2.5 ${assignment ? 'flex-wrap' : ''}`}>
+        {/* An assignment keeps every option in view. Elsewhere phones get one swipeable row, so the composer stays short. */}
+        <div className={`flex flex-1 gap-1.5 p-0.5 [&>*]:shrink-0 ${assignment ? 'min-w-64 flex-wrap' : 'min-w-0 overflow-x-auto [scrollbar-width:none] sm:flex-wrap'}`}>
         <Popover label="Priority" side={popoverSide} panel="sm:w-44" className="chip"
           trigger={<><SeverityIcon priority={priority} /><span className={SEVERITY[priority].text}>{PRIORITY_LABELS[priority]}</span></>}>
           {(close) => PRIORITIES.map((p) => (
@@ -145,9 +145,9 @@ export const TicketComposer = forwardRef<ComposerHandle, Props>(function TicketC
         <button type="button" className={`chip ${voiceOpen ? 'chip-on' : ''}`} aria-pressed={voiceOpen} onClick={() => { setVoiceOpen(!voiceOpen); setVoice(null); }}><Icon name="mic" size={14} />Voice</button>
         {!assignment && <button type="button" className={`chip ${noteOpen || note ? 'chip-on' : ''}`} aria-pressed={noteOpen} onClick={() => setNoteOpen(!noteOpen)}><Icon name="note" size={14} />Notes</button>}
         </div>
-        <button className="btn btn-primary shrink-0 self-end rounded-full px-3 sm:px-4" aria-label="Post task" disabled={busy || !hasContent}>
+        <button className={`btn btn-primary shrink-0 self-end rounded-full px-3 sm:px-4 ${assignment ? 'ml-auto max-sm:w-full' : ''}`} aria-label="Post task" disabled={busy || !hasContent}>
           {busy ? <span className="size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" /> : <Icon name="send" />}
-          <span className="hidden sm:inline">{busy ? 'Posting' : 'Post task'}</span>
+          <span className={assignment ? '' : 'hidden sm:inline'}>{busy ? 'Posting' : 'Post task'}</span>
         </button>
       </div>
     </form>
