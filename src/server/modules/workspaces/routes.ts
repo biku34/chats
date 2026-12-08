@@ -2,13 +2,14 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import {
   addMemberSchema, companyDomain, createTeammateSchema, createWorkspaceSchema, inviteSchema, updateMemberSchema,
-  type DirectoryDto, type MemberDto, type Role,
+  DONE_PAGE, type DashboardDto, type DirectoryDto, type MemberDto, type Role,
 } from '@/shared';
 import { appUrl, isTest } from '../../config/env';
 import { purgeTasks } from '../../jobs/purge';
 import { atLeast, roleOf, workspaceAccess } from '../../lib/access';
 import { domainOf, onDomain } from '../../lib/domain';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
+import { toProject, toTask } from '../../lib/serialize';
 import { h, idParam, parse } from '../../lib/http';
 import { Audit, Invite, Media, Project, Task, User, Workspace, type WorkspaceDoc } from '../../models';
 import { accessChanged } from '../../realtime/events';
@@ -66,17 +67,51 @@ workspaceRouter.delete(
   }),
 );
 
+async function membersOf(workspace: WorkspaceDoc): Promise<MemberDto[]> {
+  const users = await User.find({ _id: { $in: workspace.members.map((m) => m.userId) } }, { name: 1, email: 1 }).lean();
+  const byId = new Map(users.map((u) => [String(u._id), u]));
+  return workspace.members.flatMap((m) => {
+    const u = byId.get(String(m.userId));
+    return u ? [{ userId: String(m.userId), name: u.name, email: u.email, role: m.role as Role }] : [];
+  });
+}
+
 workspaceRouter.get(
   '/workspaces/:id/members',
   h(async (req, res) => {
     const { workspace } = await workspaceAccess(idParam(req), req.userId);
-    const users = await User.find({ _id: { $in: workspace.members.map((m) => m.userId) } }).lean();
-    const byId = new Map(users.map((u) => [String(u._id), u]));
-    const members: MemberDto[] = workspace.members.flatMap((m) => {
-      const u = byId.get(String(m.userId));
-      return u ? [{ userId: String(m.userId), name: u.name, email: u.email, role: m.role as Role }] : [];
-    });
-    res.json({ members });
+    res.json({ members: await membersOf(workspace) });
+  }),
+);
+
+/**
+ * Everything the dashboard shows, in one round trip: the task list, its people, all open work and
+ * the latest finished work. Members only receive the tasks assigned to them.
+ */
+workspaceRouter.get(
+  '/workspaces/:id/dashboard',
+  h(async (req, res) => {
+    const { workspace, role } = await workspaceAccess(idParam(req), req.userId);
+    const project = await Project.findOne({ workspaceId: workspace._id, archived: false }).sort({ createdAt: 1 });
+    if (!project) {
+      res.json({ project: null, role, members: await membersOf(workspace), open: [], done: [], doneTotal: 0 } satisfies DashboardDto);
+      return;
+    }
+    const base = { projectId: project._id, deletedAt: null, archived: false, ...(role === 'member' ? { assignees: req.userId } : {}) };
+    const [members, open, done, doneTotal] = await Promise.all([
+      membersOf(workspace),
+      Task.find({ ...base, status: { $ne: 'done' } }).sort({ updatedAt: -1 }).limit(500),
+      Task.find({ ...base, status: 'done' }).sort({ updatedAt: -1 }).limit(DONE_PAGE),
+      Task.countDocuments({ ...base, status: 'done' }),
+    ]);
+    res.json({
+      project: toProject(project as never),
+      role,
+      members,
+      open: open.map((t) => toTask(t as never)),
+      done: done.map((t) => toTask(t as never)),
+      doneTotal,
+    } satisfies DashboardDto);
   }),
 );
 

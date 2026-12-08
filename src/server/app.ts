@@ -26,7 +26,11 @@ export function createApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(helmet());
-  app.use(pinoHttp({ logger, redact: ['req.headers.cookie', 'req.headers["x-csrf-token"]', 'req.headers.authorization', 'res.headers["set-cookie"]'] }));
+  // One short line per request: method, path, status and time. Headers are left out (they hold cookies, and bulk up the logs).
+  app.use(pinoHttp({
+    logger,
+    serializers: { req: (req) => ({ method: req.method, url: req.url?.split('?')[0] }), res: (res) => ({ status: res.statusCode }) },
+  }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
   app.use(mongoSanitize());

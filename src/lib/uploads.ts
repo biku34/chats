@@ -14,6 +14,11 @@ export function imageProblem(file: File) {
   return null;
 }
 
+let mode: Promise<'cloudinary' | 'database'> | null = null;
+/** Where files go does not change while the page is open, so it is asked once. */
+const storageMode = () =>
+  (mode ??= api<{ storage: 'cloudinary' | 'database' }>('/uploads/status').then((r) => r.storage).catch((err) => { mode = null; throw err; }));
+
 /** Shrinks pictures (not their quality), then sends the file to Cloudinary if configured, otherwise to the database. */
 export async function upload(
   workspaceId: string,
@@ -21,7 +26,7 @@ export async function upload(
   original: Blob,
   duration?: number,
 ): Promise<MediaInput> {
-  const { storage } = await api<{ storage: 'cloudinary' | 'database' }>('/uploads/status');
+  const storage = await storageMode();
   const file = kind === 'image' ? await compressImage(original, storage === 'database' ? LIMITS.storedBytes : LIMITS.imageBytes) : original;
 
   if (storage === 'database') {

@@ -45,6 +45,7 @@ export const TicketComposer = forwardRef<ComposerHandle, Props>(function TicketC
   const [voice, setVoice] = useState<Recording | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [missingDue, setMissingDue] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   useImperativeHandle(ref, () => ({ focus: () => input.current?.focus() }), []);
   useEffect(() => setAssignees(assign ?? []), [assign?.join()]);
@@ -64,6 +65,7 @@ export const TicketComposer = forwardRef<ComposerHandle, Props>(function TicketC
   async function submit() {
     if (busy || !hasContent) return;
     if (assignment && !assignees.length) return setError('Choose who this task is for');
+    if (!due) { setMissingDue(true); return setError('Choose a deadline'); }
     // A task may be only pictures or a voice note, so it is named from what it holds.
     const name = title.trim() || note.trim().split('\n')[0]!.slice(0, LIMITS.title) || (voice ? 'Voice note task' : 'Photo task');
     const draft: CreateTaskInput = { title: name, description: note, priority, assignees, dueDate: due };
@@ -72,8 +74,11 @@ export const TicketComposer = forwardRef<ComposerHandle, Props>(function TicketC
     setBusy(true);
     setError('');
     try {
-      const images = await Promise.all(files.map((f) => upload(project.workspaceId, 'image', f)));
-      const voiceNote = voice ? await upload(project.workspaceId, 'audio', voice.blob, voice.duration) : null;
+      // Photos and the voice note upload side by side.
+      const [images, voiceNote] = await Promise.all([
+        Promise.all(files.map((f) => upload(project.workspaceId, 'image', f))),
+        voice ? upload(project.workspaceId, 'audio', voice.blob, voice.duration) : null,
+      ]);
       const body: CreateTaskInput = { ...draft, images, voiceNote };
       const { task } = await api<{ task: TaskDto }>(`/projects/${project.id}/tasks`, { method: 'POST', body });
       upsertTask(client, task);
@@ -136,7 +141,7 @@ export const TicketComposer = forwardRef<ComposerHandle, Props>(function TicketC
             </button>
           ))}
         </Popover>
-        <DeadlinePicker value={due} onChange={setDue} side={popoverSide} />
+        <DeadlinePicker required invalid={missingDue && !due} value={due} onChange={(d) => { setDue(d); if (d) { setMissingDue(false); setError(''); } }} side={popoverSide} />
         <MemberPicker members={members.filter((m) => m.role !== 'viewer')} value={assignees} onChange={setAssignees} side={popoverSide} />
         <label className={`chip cursor-pointer focus-within:outline-2 ${files.length ? 'chip-on' : ''}`}>
           <Icon name="image" size={14} />{files.length ? `${files.length} photo${files.length > 1 ? 's' : ''}` : 'Photos'}

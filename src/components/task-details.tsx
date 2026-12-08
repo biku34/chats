@@ -70,7 +70,7 @@ export function TaskDetails({ task, project, members, canEdit, canMove, save }: 
       <dl className="grid grid-cols-[6rem_1fr] items-center gap-x-3 gap-y-3 rounded-xl border border-line bg-sunken/40 p-3.5 text-xs text-muted">
         <dt>Status</dt><dd><StatusSelect statuses={project.statuses} value={task.status} disabled={!canMove} onChange={(status) => void save({ status })} /></dd>
         <dt>Priority</dt><dd><SeveritySelect disabled={!canEdit} value={task.priority} onChange={(priority) => void save({ priority })} /></dd>
-        <dt>Deadline</dt><dd><DeadlinePicker value={task.dueDate} disabled={!canEdit} done={task.status === 'done'} onChange={(dueDate) => void save({ dueDate })} /></dd>
+        <dt>Deadline</dt><dd><DeadlinePicker required value={task.dueDate} disabled={!canEdit} done={task.status === 'done'} onChange={(dueDate) => dueDate && void save({ dueDate })} /></dd>
         <dt>Assignees</dt><dd><MemberPicker disabled={!canEdit} members={members.filter((m) => m.role !== 'viewer')} value={task.assignees} onChange={(assignees) => void save({ assignees })} /></dd>
         <dt>Labels</dt><dd>
           <input className="field py-1.5 text-xs text-fg" aria-label="Labels" disabled={!canEdit} placeholder="bug, mobile" value={labels} onChange={(e) => setLabels(e.target.value)}

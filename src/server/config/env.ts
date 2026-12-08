@@ -15,6 +15,9 @@ const schema = z.object({
   APP_URL: z.string().default(''),
   VERCEL_PROJECT_PRODUCTION_URL: z.string().default(''),
   CRON_SECRET: z.string().default(''),
+  /** Upstash Redis: shared rate limits and instant live updates across server instances. */
+  UPSTASH_REDIS_REST_URL: z.string().default(''),
+  UPSTASH_REDIS_REST_TOKEN: z.string().default(''),
 });
 
 const parsed = schema.safeParse(process.env);

@@ -12,12 +12,17 @@ export class RequestError extends Error {
 
 const readCookie = (name: string) => document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`))?.[1];
 
-async function csrfToken() {
+let pendingCsrf: Promise<string> | null = null;
+/** Several first writes at once share a single token request. */
+function csrfToken() {
   const existing = readCookie('csrf');
-  if (existing) return existing;
-  const res = await fetch('/api/v1/auth/csrf');
-  if (!res.ok) throw new RequestError(res.status, 'UNAVAILABLE', 'Cannot reach the server');
-  return ((await res.json()) as { csrfToken: string }).csrfToken;
+  if (existing) return Promise.resolve(existing);
+  return (pendingCsrf ??= fetch('/api/v1/auth/csrf')
+    .then(async (res) => {
+      if (!res.ok) throw new RequestError(res.status, 'UNAVAILABLE', 'Cannot reach the server');
+      return ((await res.json()) as { csrfToken: string }).csrfToken;
+    })
+    .finally(() => (pendingCsrf = null)));
 }
 
 let refreshing: Promise<boolean> | null = null;
@@ -35,7 +40,22 @@ async function send(method: string, path: string, body?: unknown) {
   return fetch(`/api/v1${path}`, { method, headers, body: body === undefined ? undefined : file ? body : JSON.stringify(body) });
 }
 
-export async function api<T = void>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+const inFlight = new Map<string, Promise<unknown>>();
+
+/**
+ * Calls the API. Identical reads that are already on their way share one request, so components
+ * asking for the same thing at the same moment never cause duplicate calls.
+ */
+export function api<T = void>(path: string, options: { method?: string; body?: unknown } = {}): Promise<T> {
+  if ((options.method ?? 'GET') !== 'GET') return request<T>(path, options);
+  const running = inFlight.get(path);
+  if (running) return running as Promise<T>;
+  const next = request<T>(path, options).finally(() => inFlight.delete(path));
+  inFlight.set(path, next);
+  return next;
+}
+
+async function request<T>(path: string, options: { method?: string; body?: unknown }): Promise<T> {
   const method = options.method ?? 'GET';
   let res = await send(method, path, options.body);
   const isCredentialCall = path === '/auth/login' || path === '/auth/register';

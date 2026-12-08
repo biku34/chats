@@ -1,5 +1,5 @@
 import { PRIORITY_LABELS, type CreateTaskData, type MediaInput, type Priority, type UpdateTaskInput } from '@/shared';
-import { badRequest, notFound } from '../../lib/errors';
+import { badRequest, forbidden, notFound } from '../../lib/errors';
 import { toMedia, toTask } from '../../lib/serialize';
 import { Project, Task, type ProjectDoc, type TaskDoc, type WorkspaceDoc } from '../../models';
 import { emit, rooms } from '../../realtime/events';
@@ -92,7 +92,12 @@ export async function updateTask(
   if (input.status !== undefined && input.status !== task.status) {
     const to = statusName(project, input.status);
     events.push({ action: 'status', from: statusName(project, task.status), to, text: `Status moved to ${to}` });
+    if (input.status === 'done' && !task.assignees.some((a) => String(a) === actorId)) {
+      throw forbidden('Only the person this task is assigned to can mark it done');
+    }
     task.order = await endOfColumn(project._id, input.status);
+    task.doneAt = input.status === 'done' ? new Date() : null;
+    if (input.status !== 'done' && task.completion) task.set('completion', null);
     task.status = input.status;
     statusChanged = true;
   }
@@ -198,6 +203,7 @@ export async function moveTask(
     await dropProof(task);
     task.set('completion', null);
   }
+  if (changed) task.doneAt = status === 'done' ? new Date() : null;
   task.status = status;
   task.order = order;
   await task.save();

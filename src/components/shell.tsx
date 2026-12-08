@@ -187,7 +187,7 @@ export function Shell({ children, workspaceId, title, tabs, actions, fill }: {
 
   // Signed out: the redirect to the login page is already on its way, so show nothing alarming.
   if (me.isError) return me.error instanceof RequestError && me.error.status === 401 ? <Loading /> : <div className="p-6"><ErrorNote>{errorText(me.error)}</ErrorNote></div>;
-  if (!me.data) return <Loading />;
+  if (!me.data) return <FrameSkeleton workspace={Boolean(workspaceId)} />;
 
   if (!workspaceId) {
     return (
@@ -236,6 +236,31 @@ export function Shell({ children, workspaceId, title, tabs, actions, fill }: {
             <UserMenu me={me.data} tab />
           </div>
         </nav>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The app's frame while the account loads: the same sidebar, header and tab bar, with the page's
+ * placeholder content inside, so the first paint already looks like the app and nothing jumps.
+ */
+function FrameSkeleton({ workspace }: { workspace: boolean }) {
+  const bar = (w: string) => <span className={`block h-3 animate-pulse rounded bg-sunken ${w}`} />;
+  return (
+    <div className="safe-x flex h-dvh overflow-hidden" aria-busy="true">
+      {workspace && (
+        <aside className="hidden w-64 shrink-0 flex-col gap-4 border-r border-line bg-panel p-4 lg:flex">
+          <div className="flex items-center gap-2.5"><Logo size={32} />{bar('w-24')}</div>
+          {bar('w-32')}{bar('w-20')}
+        </aside>
+      )}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="safe-top flex min-h-14 shrink-0 items-center gap-3 border-b border-line bg-panel px-4">
+          {!workspace && <Logo />}<span className="space-y-1.5">{bar('w-24')}{bar('w-36')}</span>
+        </header>
+        <main className="min-h-0 flex-1 overflow-hidden p-3 sm:p-6"><Loading /></main>
+        {workspace && <div className="h-14 shrink-0 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden" />}
       </div>
     </div>
   );

@@ -42,6 +42,7 @@ taskRouter.get(
     const query = parse(taskQuerySchema, req.query);
     const filter: Record<string, unknown> = { projectId: project._id, deletedAt: null, archived: false };
     if (query.status) filter.status = query.status;
+    if (query.state) filter.status = query.state === 'done' ? 'done' : { $ne: 'done' };
     if (query.priority) filter.priority = query.priority;
     if (query.assignee) filter.assignees = query.assignee;
     if (query.reporter) filter.reporterId = query.reporter;

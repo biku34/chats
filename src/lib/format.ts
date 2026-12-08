@@ -17,6 +17,20 @@ export const fromDateInput = (value: string) => (value ? new Date(`${value}T23:5
 export const isOverdue = (t: { dueDate: string | null; status: string }) =>
   Boolean(t.dueDate) && t.status !== 'done' && new Date(t.dueDate!).getTime() < Date.now();
 
+/**
+ * How late finished work was handed in, or null when it was on time (or has no deadline).
+ * Older tasks without a recorded finish time fall back to their last update.
+ */
+export function lateness(t: { dueDate: string | null; status: string; doneAt: string | null; completion: { at: string } | null; updatedAt: string }) {
+  if (t.status !== 'done' || !t.dueDate) return null;
+  const finished = new Date(t.doneAt ?? t.completion?.at ?? t.updatedAt).getTime();
+  const late = finished - new Date(t.dueDate).getTime();
+  if (late <= 0) return null;
+  const hours = Math.ceil(late / 3_600_000);
+  const days = Math.floor(hours / 24);
+  return days ? `${days} day${days > 1 ? 's' : ''} late` : `${hours} h late`;
+}
+
 export const clock = (seconds: number) =>
   `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 

@@ -83,9 +83,11 @@ export function Calendar({ value, onSelect }: { value: Date | null; onSelect: (d
 }
 
 /** Deadline chip that opens a calendar with common shortcuts. Values are ISO strings for the end of the chosen day. */
-export function DeadlinePicker({ value, onChange, disabled, done, side, align }: {
+export function DeadlinePicker({ value, onChange, disabled, done, side, align, required, invalid }: {
   value: string | null; onChange: (iso: string | null) => void; disabled?: boolean; done?: boolean;
   side?: 'top' | 'bottom'; align?: 'left' | 'right';
+  /** Every task needs one: there is no way to remove it, and it is marked until chosen. */
+  required?: boolean; invalid?: boolean;
 }) {
   const overdue = Boolean(value) && !done && new Date(value!).getTime() < Date.now();
   const now = new Date();
@@ -98,8 +100,8 @@ export function DeadlinePicker({ value, onChange, disabled, done, side, align }:
   ];
   return (
     <Popover label="Deadline" disabled={disabled} side={side} align={align} panel="sm:w-[19rem]"
-      className={`chip ${value ? (overdue ? 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400' : 'chip-on') : ''}`}
-      trigger={<><Icon name="calendar" size={14} />{value ? `${overdue ? 'Overdue · ' : ''}${deadlineLabel(value)}` : 'Deadline'}</>}>
+      className={`chip ${value ? (overdue ? 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400' : 'chip-on') : invalid ? 'border-red-500/60 text-red-600 ring-2 ring-red-500/15 dark:text-red-400' : ''}`}
+      trigger={<><Icon name="calendar" size={14} />{value ? `${overdue ? 'Overdue · ' : ''}${deadlineLabel(value)}` : required ? <>Deadline<span aria-hidden="true" className="text-red-500">*</span></> : 'Deadline'}</>}>
       {(close) => {
         const pick = (d: Date | null) => { onChange(d ? fromDateInput(key(d)) : null); close(); };
         return (
@@ -108,7 +110,7 @@ export function DeadlinePicker({ value, onChange, disabled, done, side, align }:
               {quick.map(([label, d]) => <button key={label} type="button" className="chip" onClick={() => pick(d)}>{label}</button>)}
             </div>
             <Calendar value={value ? new Date(`${toDateInput(value)}T00:00:00`) : null} onSelect={pick} />
-            {value && <button type="button" className="menu-item mt-2 justify-center text-muted" onClick={() => pick(null)}>Remove deadline</button>}
+            {value && !required && <button type="button" className="menu-item mt-2 justify-center text-muted" onClick={() => pick(null)}>Remove deadline</button>}
           </div>
         );
       }}

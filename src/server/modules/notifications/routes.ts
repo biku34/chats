@@ -10,8 +10,10 @@ notificationRouter.get(
   '/notifications',
   h(async (req, res) => {
     // Hide anything from workspaces the user no longer belongs to.
-    const workspaces = await Workspace.find({ 'members.userId': req.userId }, { _id: 1 }).lean();
-    const docs = await Notification.find({ userId: req.userId }).sort({ _id: -1 }).limit(100);
+    const [workspaces, docs] = await Promise.all([
+      Workspace.find({ 'members.userId': req.userId }, { _id: 1 }).lean(),
+      Notification.find({ userId: req.userId }).sort({ _id: -1 }).limit(100),
+    ]);
     const tasks = await Task.find(
       { _id: { $in: docs.map((d) => d.taskId) }, workspaceId: { $in: workspaces.map((w) => w._id) }, deletedAt: null },
       { _id: 1 },

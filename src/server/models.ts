@@ -114,6 +114,7 @@ const taskSchema = new Schema(
     images: [media],
     voiceNote: { type: media, default: null },
     placeholders: [placeholder],
+    doneAt: { type: Date, default: null },
     completion: {
       type: new Schema(
         { images: [media], note: { type: String, default: '' }, by: { type: Schema.Types.ObjectId, ref: 'User' }, at: Date },
@@ -129,6 +130,9 @@ const taskSchema = new Schema(
 );
 taskSchema.index({ projectId: 1, status: 1, order: 1 });
 taskSchema.index({ projectId: 1, priority: 1 });
+// The dashboard: open work by priority, and the latest finished work, optionally for one assignee.
+taskSchema.index({ projectId: 1, deletedAt: 1, status: 1, updatedAt: -1 });
+taskSchema.index({ projectId: 1, assignees: 1, deletedAt: 1, status: 1, updatedAt: -1 });
 taskSchema.index({ assignees: 1 });
 taskSchema.index({ title: 'text', description: 'text' });
 // Keys can be renamed, so uniqueness is per project.
@@ -189,8 +193,6 @@ eventSchema.index({ createdAt: 1 }, { expireAfterSeconds: 300 });
 eventSchema.index({ room: 1, createdAt: 1 });
 
 /** Rate-limit counters, shared by every function instance. */
-const rateSchema = new Schema({ _id: String, hits: Number, resetAt: Date });
-rateSchema.index({ resetAt: 1 }, { expireAfterSeconds: 0 });
 
 /** File contents, when they are kept in the database rather than Cloudinary. */
 const fileSchema = new Schema(
@@ -211,7 +213,6 @@ fileSchema.index({ attached: 1, createdAt: 1 });
 export const Media = model('Media', fileSchema);
 
 export const LiveEvent = model('LiveEvent', eventSchema);
-export const RateHit = model('RateHit', rateSchema);
 export const User = model('User', userSchema);
 export const Session = model('Session', sessionSchema);
 export const Workspace = model('Workspace', workspaceSchema);

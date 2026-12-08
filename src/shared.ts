@@ -112,7 +112,7 @@ const taskFields = {
   status: z.string().max(40),
   assignees: z.array(objectId).max(20),
   labels: z.array(z.string().trim().min(1).max(30)).max(20),
-  dueDate: z.string().datetime().nullable(),
+  dueDate: z.string({ error: 'Choose a deadline' }).datetime({ error: 'Choose a deadline' }),
   images: z.array(mediaSchema).max(LIMITS.images),
   voiceNote: mediaSchema.nullable(),
   placeholders: z.array(placeholderSchema).max(LIMITS.images + 1),
@@ -125,7 +125,7 @@ export const createTaskSchema = z.object({
   status: taskFields.status.default('todo'),
   assignees: taskFields.assignees.default([]),
   labels: taskFields.labels.default([]),
-  dueDate: taskFields.dueDate.default(null),
+  dueDate: taskFields.dueDate,
   images: taskFields.images.default([]),
   voiceNote: taskFields.voiceNote.default(null),
   placeholders: taskFields.placeholders.default([]),
@@ -152,6 +152,8 @@ export const moveTaskSchema = z.object({
 
 export const taskQuerySchema = z.object({
   status: z.string().max(40).optional(),
+  /** open: anything not done. */
+  state: z.enum(['open', 'done']).optional(),
   priority: z.enum(PRIORITIES).optional(),
   assignee: objectId.optional(),
   reporter: objectId.optional(),
@@ -160,7 +162,7 @@ export const taskQuerySchema = z.object({
   q: z.string().max(100).optional(),
   sort: z.enum(['order', 'updated', 'created', 'due']).default('order'),
   cursor: z.coerce.number().int().min(0).default(0),
-  limit: z.coerce.number().int().min(1).max(1000).default(500),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
 });
 
 export const sendMessageSchema = z.discriminatedUnion('type', [
@@ -197,8 +199,16 @@ export interface TaskDto {
   priority: Priority; status: string; order: number; assignees: string[]; labels: string[];
   dueDate: string | null; reporterId: string; images: MediaDto[]; voiceNote: MediaDto | null;
   placeholders: Placeholder[]; commentCount: number; archived: boolean; createdAt: string; updatedAt: string;
+  /** When it was last marked done. */
+  doneAt: string | null;
   /** What the person who finished it attached when marking it done. */
   completion: { images: MediaDto[]; note: string; by: string; at: string } | null;
+}
+/** Finished tasks arrive on the dashboard this many at a time. */
+export const DONE_PAGE = 20;
+export interface DashboardDto {
+  project: ProjectDto | null; role: Role; members: MemberDto[];
+  open: TaskDto[]; done: TaskDto[]; doneTotal: number;
 }
 export interface MessageDto {
   id: string; taskId: string; sender: { id: string; name: string }; type: 'text' | 'image' | 'voice' | 'system';

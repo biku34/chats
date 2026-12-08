@@ -11,6 +11,8 @@ const app = createApp();
 let server: Server;
 let url: string;
 const streams: AbortController[] = [];
+/** Every task needs a deadline. */
+const DUE = new Date(Date.now() + 86_400_000).toISOString();
 
 async function client(name: string) {
   const agent = request.agent(app);
@@ -132,7 +134,7 @@ describe('auth', () => {
 describe('tasks and permissions', () => {
   it('numbers task keys per project, including concurrent creates', async () => {
     const results = await Promise.all(
-      ['one', 'two', 'three'].map((title) => owner.call('post', `/projects/${projectId}/tasks`).send({ title })),
+      ['one', 'two', 'three'].map((title) => owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title })),
     );
     expect(results.map((r) => r.body.task.key).sort()).toEqual(['CHT-1', 'CHT-2', 'CHT-3']);
     expect(results[0]!.body.task).toMatchObject({ priority: 'medium', status: 'todo' });
@@ -141,8 +143,8 @@ describe('tasks and permissions', () => {
   it('pushes new tasks with attachments to other viewers of the project', async () => {
     const live = await streamFor(viewer, `project=${projectId}`);
     expect(live.joined).toEqual([`project:${projectId}`]);
-    expect((await member.call('post', `/projects/${projectId}/tasks`).send({ title: 'no' })).status).toBe(403);
-    const res = await owner.call('post', `/projects/${projectId}/tasks`).send({
+    expect((await member.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title: 'no' })).status).toBe(403);
+    const res = await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE,
       title: 'Login button misaligned',
       priority: 'high',
       images: [{ url: 'https://example.test/a', publicId: `sam/${workspaceId}/photos/a` }],
@@ -154,17 +156,40 @@ describe('tasks and permissions', () => {
     expect((await live.next('task:created')).id).toBe(taskId);
   });
 
+  it('requires a deadline and records when work is finished', async () => {
+    const none = await owner.call('post', `/projects/${projectId}/tasks`).send({ title: 'no deadline' });
+    expect(none.status).toBe(400);
+    expect(none.body.error.message).toMatch(/deadline/i);
+    const past = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    const task = (await owner.call('post', `/projects/${projectId}/tasks`).send({ title: 'late one', dueDate: past, assignees: [member.id] })).body.task;
+    expect(task.doneAt).toBeNull();
+    const done = (await member.call('patch', `/tasks/${task.id}/move`).send({ status: 'done' })).body.task;
+    expect(new Date(done.doneAt).getTime()).toBeGreaterThan(new Date(past).getTime());
+    expect((await owner.call('patch', `/tasks/${task.id}`).send({ dueDate: null })).status).toBe(400);
+  });
+
+  it('loads the dashboard in one request, with members seeing only their own work', async () => {
+    const forOwner = (await owner.call('get', `/workspaces/${workspaceId}/dashboard`)).body;
+    expect(forOwner.project.id).toBe(projectId);
+    expect(forOwner.members.length).toBeGreaterThan(1);
+    expect(forOwner.open.length + forOwner.done.length).toBeGreaterThan(0);
+    const forMember = (await member.call('get', `/workspaces/${workspaceId}/dashboard`)).body;
+    expect([...forMember.open, ...forMember.done].every((t: any) => t.assignees.includes(member.id))).toBe(true);
+    const page = (await owner.call('get', `/projects/${projectId}/tasks?state=done&sort=updated&limit=1`)).body;
+    expect(page.tasks.every((t: any) => t.status === 'done')).toBe(true);
+  });
+
   it('rejects attachments from another folder or over the size limit', async () => {
     for (const publicId of ['sam/000000000000000000000000/photos/a', `sam/${workspaceId}/photos/huge`]) {
       const res = await owner
         .call('post', `/projects/${projectId}/tasks`)
-        .send({ title: 'bad', images: [{ url: 'https://example.test/a', publicId }] });
+        .send({ dueDate: DUE, title: 'bad', images: [{ url: 'https://example.test/a', publicId }] });
       expect(res.status).toBe(400);
     }
   });
 
   it('keeps viewers read-only and hides the workspace from outsiders', async () => {
-    expect((await viewer.call('post', `/projects/${projectId}/tasks`).send({ title: 'no' })).status).toBe(403);
+    expect((await viewer.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title: 'no' })).status).toBe(403);
     expect((await viewer.call('post', `/tasks/${taskId}/messages`).send({ type: 'text', text: 'no' })).status).toBe(403);
     expect((await viewer.call('get', `/tasks/${taskId}`)).status).toBe(200);
     for (const path of [`/tasks/${taskId}`, `/projects/${projectId}/tasks`, `/tasks/${taskId}/messages`, `/workspaces/${workspaceId}/members`]) {
@@ -175,7 +200,7 @@ describe('tasks and permissions', () => {
   });
 
   it('lets members edit only their own tasks, but move tasks assigned to them', async () => {
-    const other = (await owner.call('post', `/projects/${projectId}/tasks`).send({ title: 'owners task' })).body.task;
+    const other = (await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title: 'owners task' })).body.task;
     expect((await member.call('patch', `/tasks/${other.id}`).send({ title: 'hijack' })).status).toBe(403);
     expect((await member.call('patch', `/tasks/${other.id}/move`).send({ status: 'done' })).status).toBe(403);
     await owner.call('patch', `/tasks/${other.id}`).send({ assignees: [member.id] });
@@ -188,7 +213,7 @@ describe('tasks and permissions', () => {
 
   it('orders cards within a column and logs status moves', async () => {
     const make = async (title: string) =>
-      (await owner.call('post', `/projects/${projectId}/tasks`).send({ title, status: 'backlog' })).body.task;
+      (await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title, status: 'backlog' })).body.task;
     const a = await make('A');
     const b = await make('B');
     await owner.call('patch', `/tasks/${b.id}/move`).send({ status: 'backlog', beforeId: a.id });
@@ -296,7 +321,7 @@ describe('company directory', () => {
 
   it('records attachment placeholders and changes passwords', async () => {
     const placeholders = [{ kind: 'image', name: 'screen.png' }];
-    const made = await owner.call('post', `/projects/${projectId}/tasks`).send({ title: 'with photo', placeholders });
+    const made = await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title: 'with photo', placeholders });
     expect(made.body.task.placeholders).toEqual(placeholders);
 
     const change = (currentPassword: string) =>
@@ -321,7 +346,7 @@ describe('files kept in the database', () => {
     const clip = await put(owner, 'audio', voice);
     expect([first.status, second.status, clip.status]).toEqual([201, 201, 201]);
 
-    const made = await owner.call('post', `/projects/${projectId}/tasks`).send({
+    const made = await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE,
       title: 'with files', assignees: [worker.id], priority: 'critical',
       images: [first.body.media, second.body.media], voiceNote: { ...clip.body.media, duration: 3 },
     });

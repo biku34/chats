@@ -1,46 +1,37 @@
-import rateLimit, { type Store } from 'express-rate-limit';
+import { Ratelimit } from '@upstash/ratelimit';
+import type { NextFunction, Request, Response } from 'express';
 import { isTest } from '../config/env';
-import { RateHit } from '../models';
+import { logger } from '../lib/logger';
+import { redis } from '../lib/redis';
 
-const WINDOW_MS = 60_000;
-
-/** Counters live in MongoDB because serverless instances share no memory. */
-function mongoStore(prefix: string): Store {
-  return {
-    async increment(key) {
-      const now = new Date();
-      const next = new Date(now.getTime() + WINDOW_MS);
-      const live = { $gt: ['$resetAt', now] };
-      const update = [
-        { $set: { hits: { $cond: [live, { $add: ['$hits', 1] }, 1] }, resetAt: { $cond: [live, '$resetAt', next] } } },
-      ];
-      const run = () => RateHit.findOneAndUpdate({ _id: `${prefix}:${key}` }, update, { upsert: true, new: true }).lean();
-      // Two first requests can race on the upsert; the second attempt finds the document.
-      const doc = await run().catch(run);
-      return { totalHits: doc!.hits!, resetTime: doc!.resetAt! };
-    },
-    async decrement(key) {
-      await RateHit.updateOne({ _id: `${prefix}:${key}` }, { $inc: { hits: -1 } });
-    },
-    async resetKey(key) {
-      await RateHit.deleteOne({ _id: `${prefix}:${key}` });
-    },
+/**
+ * Per-minute limits shared by every server instance through Upstash Redis, which answers in a few
+ * milliseconds instead of a database write per request. Without Redis (tests, bare local setups)
+ * requests are not limited. If Redis is briefly unreachable, requests go through rather than fail.
+ */
+function limiter(name: string, limit: number, byUser: boolean) {
+  const rl = redis
+    ? new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(limit, '60 s'), prefix: `sam:rl:${name}`, ephemeralCache: new Map() })
+    : null;
+  return async (req: Request, res: Response, next: NextFunction) => {
+    if (!rl || isTest) return next();
+    try {
+      const result = await rl.limit(byUser ? req.userId : (req.ip ?? 'unknown'));
+      res.setHeader('RateLimit-Limit', limit);
+      res.setHeader('RateLimit-Remaining', Math.max(0, result.remaining));
+      if (!result.success) {
+        res.setHeader('Retry-After', Math.max(1, Math.ceil((result.reset - Date.now()) / 1000)));
+        res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many requests. Try again in a minute.' } });
+        return;
+      }
+    } catch (err) {
+      logger.warn({ err }, 'rate limit check failed');
+    }
+    next();
   };
 }
 
-const limiter = (name: string, limit: number, byUser: boolean) =>
-  rateLimit({
-    windowMs: WINDOW_MS,
-    limit,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    store: mongoStore(name),
-    skip: () => isTest,
-    ...(byUser ? { keyGenerator: (req) => req.userId } : {}),
-    message: { error: { code: 'RATE_LIMITED', message: 'Too many requests. Try again in a minute.' } },
-  });
-
 export const authLimiter = limiter('auth', 5, false);
 export const sessionLimiter = limiter('session', 60, false);
-export const apiLimiter = limiter('api', 100, true);
+export const apiLimiter = limiter('api', 300, true);
 export const uploadLimiter = limiter('upload', 60, true);
