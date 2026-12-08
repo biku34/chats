@@ -168,6 +168,14 @@ describe('tasks and permissions', () => {
     expect((await owner.call('patch', `/tasks/${task.id}`).send({ dueDate: null })).status).toBe(400);
   });
 
+  it('lets the admin delete a task, but not the person it is assigned to', async () => {
+    const task = (await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title: 'to delete', assignees: [member.id] })).body.task;
+    expect((await member.call('delete', `/tasks/${task.id}`)).status).toBe(403);
+    expect((await owner.call('delete', `/tasks/${task.id}`)).status).toBe(204);
+    const dash = (await owner.call('get', `/workspaces/${workspaceId}/dashboard`)).body;
+    expect([...dash.open, ...dash.done].some((t: any) => t.id === task.id)).toBe(false);
+  });
+
   it('loads the dashboard in one request, with members seeing only their own work', async () => {
     const forOwner = (await owner.call('get', `/workspaces/${workspaceId}/dashboard`)).body;
     expect(forOwner.project.id).toBe(projectId);

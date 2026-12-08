@@ -135,6 +135,21 @@ function Dashboard({ workspaceId, project, members, meId, role }: { workspaceId:
     setSaving('');
   }, [client, project.workspaceId, toast]);
 
+  const deleteTask = useCallback(async (task: TaskDto) => {
+    setSaving(task.id);
+    try {
+      await api(`/tasks/${task.id}`, { method: 'DELETE' });
+      removeTask(client, project.id, task.id);
+      if (task.status === 'done') {
+        client.setQueryData<DoneMeta>(doneKey(project.id), (m) => m && { total: Math.max(0, m.total - 1), loaded: Math.max(0, m.loaded - 1) });
+      }
+      toast(`${task.key} deleted`);
+    } catch (err) {
+      toast(errorText(err));
+    }
+    setSaving('');
+  }, [client, project.id, toast]);
+
   // Finished work beyond the first page is fetched on request, a page at a time.
   async function loadMoreDone() {
     const meta = doneMeta.data;
@@ -207,7 +222,7 @@ function Dashboard({ workspaceId, project, members, meId, role }: { workspaceId:
             {list.map((t) => (
               <TaskCard key={t.id} task={t} admin={admin} meId={meId} nameOf={nameOf}
                 saving={saving === t.id} finishing={finishing === t.id}
-                onFinish={setFinishing} onDone={setDone} onOpen={setOpenId} />
+                onFinish={setFinishing} onDone={setDone} onOpen={setOpenId} onDelete={admin ? deleteTask : undefined} />
             ))}
           </ul>
           {tab === 'done' && done.length < doneTotal && (
@@ -254,12 +269,15 @@ function Dashboard({ workspaceId, project, members, meId, role }: { workspaceId:
  * One task. Memoised, so a change to one card (or typing in the composer) does not redraw the rest
  * of the list; every handler it receives is stable.
  */
-const TaskCard = memo(function TaskCard({ task: t, admin, meId, nameOf, saving, finishing, onFinish, onDone, onOpen }: {
+const TaskCard = memo(function TaskCard({ task: t, admin, meId, nameOf, saving, finishing, onFinish, onDone, onOpen, onDelete }: {
   task: TaskDto; admin: boolean; meId: string; nameOf: (id: string) => string; saving: boolean; finishing: boolean;
   onFinish: (id: string | null) => void;
   onDone: (task: TaskDto, done: boolean, proof?: { files: File[]; note: string }) => Promise<void>;
   onOpen: (id: string) => void;
+  /** Only for whoever hands out the work. */
+  onDelete?: (task: TaskDto) => Promise<void>;
 }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const finished = t.status === 'done';
   // Only the person doing the work says it is done; whoever handed it out can send it back.
   const canFinish = t.assignees.includes(meId);
@@ -299,12 +317,28 @@ const TaskCard = memo(function TaskCard({ task: t, admin, meId, nameOf, saving, 
           </div>
         )}
         {finishing && <FinishPanel task={t} saving={saving} onCancel={() => onFinish(null)} onDone={onDone} />}
+        {confirmDelete && onDelete && (
+          <div role="alertdialog" aria-label={`Delete ${t.key}`} className="flex animate-rise flex-wrap items-center gap-2 rounded-xl border border-red-500/30 bg-red-500/8 p-3">
+            <p className="min-w-40 flex-1 text-[13px]"><b className="font-semibold">Delete this task?</b> <span className="text-muted">It disappears from both dashboards.</span></p>
+            <span className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
+              <button type="button" className="btn" disabled={saving} onClick={() => setConfirmDelete(false)}>Cancel</button>
+              <button type="button" className="btn border-transparent bg-red-600 text-white hover:bg-red-600 hover:brightness-110" disabled={saving} autoFocus onClick={() => void onDelete(t)}>
+                <Icon name="trash" />{saving ? 'Deleting…' : 'Delete'}
+              </button>
+            </span>
+          </div>
+        )}
         <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
           <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
             <Avatar size="sm" name={nameOf(admin ? t.assignees[0] ?? t.reporterId : t.reporterId)} />
             <span className="truncate">{admin ? (t.assignees.length ? `For ${t.assignees.map(nameOf).join(', ')}` : 'Unassigned') : `From ${nameOf(t.reporterId)}`} · {when(t.createdAt)}</span>
           </span>
           <span className="ml-auto flex gap-2">
+            {onDelete && !confirmDelete && (
+              <button type="button" className="btn btn-ghost btn-icon hover:text-red-600" aria-label={`Delete ${t.key}`} title="Delete task" disabled={saving} onClick={() => setConfirmDelete(true)}>
+                <Icon name="trash" />
+              </button>
+            )}
             <button type="button" className="btn btn-ghost" onClick={() => onOpen(t.id)}><Icon name="chat" />{t.commentCount || 'Reply'}</button>
             {finished
               ? canReopen && <button type="button" className="btn" disabled={saving} onClick={() => void onDone(t, false)}>Reopen</button>
