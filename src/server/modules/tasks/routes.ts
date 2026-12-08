@@ -103,6 +103,10 @@ taskRouter.patch(
     const { task, role } = await taskAccess(idParam(req), req.userId, 'member');
     if (!canMoveTask(role, task, req.userId)) throw forbidden('You can only move tasks you created or are assigned to');
     const { status, beforeId, proof } = parse(moveTaskSchema, req.body);
+    // Done is the assignee's word that the work is finished; the person who handed it out can only reopen it.
+    if (status === 'done' && task.status !== 'done' && !task.assignees.some((a) => String(a) === req.userId)) {
+      throw forbidden('Only the person this task is assigned to can mark it done');
+    }
     const moved = await moveTask(await projectOf(task), task, req.userId, status, beforeId ?? null, proof);
     res.json({ task: toTask(moved) });
   }),

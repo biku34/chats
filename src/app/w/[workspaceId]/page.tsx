@@ -137,7 +137,9 @@ function Dashboard({ project, members, meId, role }: { project: ProjectDto; memb
           <ul className="space-y-3">
             {list.map((t) => {
               const finished = t.status === 'done';
-              const canFinish = admin || (role === 'member' && t.assignees.includes(meId));
+              // Only the person doing the work says it is done; whoever handed it out can send it back.
+              const canFinish = t.assignees.includes(meId);
+              const canReopen = canFinish || admin;
               return (
                 <li key={t.id} className="card relative animate-rise overflow-hidden transition-shadow hover:shadow-lift">
                   <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${finished ? 'bg-emerald-500' : SEVERITY[t.priority].bar}`} />
@@ -183,9 +185,11 @@ function Dashboard({ project, members, meId, role }: { project: ProjectDto; memb
                       </span>
                       <span className="ml-auto flex gap-2">
                         <button type="button" className="btn btn-ghost" onClick={() => setOpenId(t.id)}><Icon name="chat" />{t.commentCount || 'Reply'}</button>
-                        {canFinish && (finished
-                          ? <button type="button" className="btn" disabled={saving === t.id} onClick={() => void setDone(t, false)}>Reopen</button>
-                          : finishing !== t.id && <button type="button" className="btn btn-primary" disabled={saving === t.id} onClick={() => (admin ? void setDone(t, true) : startFinish(t.id))}><Icon name="check" />{saving === t.id ? 'Saving…' : 'Done'}</button>)}
+                        {finished
+                          ? canReopen && <button type="button" className="btn" disabled={saving === t.id} onClick={() => void setDone(t, false)}>Reopen</button>
+                          : canFinish
+                            ? finishing !== t.id && <button type="button" className="btn btn-primary" disabled={saving === t.id} onClick={() => startFinish(t.id)}><Icon name="check" />Done</button>
+                            : admin && <span className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-sunken px-3 text-xs font-medium text-muted pointer-coarse:h-11"><span className="size-1.5 animate-pulse rounded-full bg-amber-500" />In progress</span>}
                       </span>
                     </div>
                   </div>

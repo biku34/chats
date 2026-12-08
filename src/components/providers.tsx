@@ -11,7 +11,9 @@ const PUBLIC = ['/login', '/register'];
 function toLogin(err: unknown) {
   if (!(err instanceof RequestError) || err.status !== 401) return;
   const { pathname, search } = window.location;
-  if (!PUBLIC.includes(pathname)) window.location.assign(`/login?next=${encodeURIComponent(pathname + search)}`);
+  // The session is gone, so drop the hint that would send the next visit past the login screen.
+  document.cookie = 'signed_in=; Max-Age=0; path=/';
+  if (!PUBLIC.includes(pathname)) window.location.replace(`/login?next=${encodeURIComponent(pathname + search)}`);
 }
 
 export function Providers({ children }: { children: ReactNode }) {

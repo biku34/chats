@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { changePasswordSchema, type NotificationDto, type UserDto } from '@/shared';
-import { api, errorText } from '@/lib/api';
+import { api, errorText, RequestError } from '@/lib/api';
 import { when } from '@/lib/format';
 import { useMe, useWorkspaces } from '@/lib/queries';
 import { closeRealtime, useLiveEvents } from '@/lib/realtime';
@@ -185,7 +185,8 @@ export function Shell({ children, workspaceId, title, tabs, actions, fill }: {
   const [drawer, setDrawer] = useState(false);
   useEffect(() => setDrawer(false), [path]);
 
-  if (me.isError) return <div className="p-6"><ErrorNote>{errorText(me.error)}</ErrorNote></div>;
+  // Signed out: the redirect to the login page is already on its way, so show nothing alarming.
+  if (me.isError) return me.error instanceof RequestError && me.error.status === 401 ? <Loading /> : <div className="p-6"><ErrorNote>{errorText(me.error)}</ErrorNote></div>;
   if (!me.data) return <Loading />;
 
   if (!workspaceId) {

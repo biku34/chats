@@ -23,7 +23,12 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [next, setNext] = useState('/');
-  useEffect(() => setNext(safeNext(new URLSearchParams(window.location.search).get('next'))), []);
+  useEffect(() => {
+    const target = safeNext(new URLSearchParams(window.location.search).get('next'));
+    setNext(target);
+    // Already signed in (e.g. the installed app reopened here): go straight on.
+    if (!register) api('/me').then(() => window.location.replace(target), () => {});
+  }, [register]);
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

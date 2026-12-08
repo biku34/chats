@@ -179,7 +179,9 @@ describe('tasks and permissions', () => {
     expect((await member.call('patch', `/tasks/${other.id}`).send({ title: 'hijack' })).status).toBe(403);
     expect((await member.call('patch', `/tasks/${other.id}/move`).send({ status: 'done' })).status).toBe(403);
     await owner.call('patch', `/tasks/${other.id}`).send({ assignees: [member.id] });
+    expect((await owner.call('patch', `/tasks/${other.id}/move`).send({ status: 'done' })).status).toBe(403);
     expect((await member.call('patch', `/tasks/${other.id}/move`).send({ status: 'done' })).status).toBe(200);
+    expect((await owner.call('patch', `/tasks/${other.id}/move`).send({ status: 'todo' })).status).toBe(200);
     const notes = (await member.call('get', '/notifications')).body.notifications;
     expect(notes.some((n: any) => n.type === 'assigned' && n.taskId === other.id)).toBe(true);
   });

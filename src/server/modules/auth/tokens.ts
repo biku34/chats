@@ -51,6 +51,8 @@ export async function startSession(res: Response, userId: string, family: string
     maxAge: ACCESS_SECONDS * 1000,
   });
   res.cookie('refresh', refresh, { ...base, httpOnly: true, path: refreshPath, maxAge: REFRESH_SECONDS * 1000 });
+  // Not a credential: only tells the page router to skip straight past the login screen.
+  res.cookie('signed_in', '1', { ...base, path: '/', maxAge: REFRESH_SECONDS * 1000 });
 }
 
 const revokeFamily = (family: string) =>
@@ -81,4 +83,5 @@ export async function endSession(res: Response, token: string | undefined) {
   }
   res.clearCookie('access', { ...base, path: '/' });
   res.clearCookie('refresh', { ...base, path: refreshPath });
+  res.clearCookie('signed_in', { ...base, path: '/' });
 }
