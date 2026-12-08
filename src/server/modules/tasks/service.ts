@@ -153,12 +153,17 @@ export async function updateTask(
   return task;
 }
 
+async function dropProof(task: TaskDoc) {
+  for (const img of task.completion?.images ?? []) await destroyAsset(img.publicId!, 'image');
+}
+
 export async function moveTask(
   project: ProjectDoc,
   task: TaskDoc,
   actorId: string,
   status: string,
   beforeId: string | null,
+  proof?: { images: MediaInput[]; note: string },
 ) {
   const to = statusName(project, status);
   const from = statusName(project, task.status);
@@ -184,6 +189,15 @@ export async function moveTask(
   }
 
   const changed = task.status !== status;
+  if (status === 'done' && proof && (proof.images.length || proof.note)) {
+    const images = await Promise.all(proof.images.map((img) => verifyAsset(img, String(task.workspaceId), 'image')));
+    await dropProof(task);
+    task.set('completion', { images, note: proof.note, by: actorId, at: new Date() });
+  } else if (status !== 'done' && task.completion) {
+    // Reopened: the old proof no longer describes the work.
+    await dropProof(task);
+    task.set('completion', null);
+  }
   task.status = status;
   task.order = order;
   await task.save();

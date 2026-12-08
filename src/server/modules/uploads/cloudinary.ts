@@ -5,6 +5,7 @@ import { env } from '../../config/env';
 import { AppError, badRequest } from '../../lib/errors';
 import { logger } from '../../lib/logger';
 import { destroyStored, isStored, verifyStored } from './database';
+import { folderFor } from './folder';
 
 export type Kind = 'image' | 'audio';
 
@@ -24,8 +25,7 @@ function client() {
   return cloudinary;
 }
 
-export const folderFor = (workspaceId: string, kind: Kind) =>
-  `chats/${workspaceId}/${kind === 'image' ? 'images' : 'audio'}`;
+export { folderFor };
 
 /** Cloudinary serves audio under its "video" resource type. */
 const resourceType = (kind: Kind) => (kind === 'image' ? 'image' : 'video');

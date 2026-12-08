@@ -5,6 +5,7 @@ import { workspaceAccess } from '../../lib/access';
 import { badRequest, notFound } from '../../lib/errors';
 import { h, idParam, parse } from '../../lib/http';
 import { uploadLimiter } from '../../middleware/rateLimit';
+import { folderFor } from './folder';
 import { Media } from '../../models';
 
 /**
@@ -33,8 +34,7 @@ function sniff(data: Buffer, kind: 'image' | 'audio'): { format: string; mime: s
   return null;
 }
 
-const folder = (workspaceId: string, kind: 'image' | 'audio') =>
-  `chats/${workspaceId}/${kind === 'image' ? 'images' : 'audio'}/${PREFIX}`;
+const folder = (workspaceId: string, kind: 'image' | 'audio') => `${folderFor(workspaceId, kind)}/${PREFIX}`;
 
 export const isStored = (publicId: string) => publicId.split('/').pop()!.startsWith(PREFIX);
 const storedId = (publicId: string) => publicId.split('/').pop()!.slice(PREFIX.length);

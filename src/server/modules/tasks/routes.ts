@@ -102,8 +102,8 @@ taskRouter.patch(
   h(async (req, res) => {
     const { task, role } = await taskAccess(idParam(req), req.userId, 'member');
     if (!canMoveTask(role, task, req.userId)) throw forbidden('You can only move tasks you created or are assigned to');
-    const { status, beforeId } = parse(moveTaskSchema, req.body);
-    const moved = await moveTask(await projectOf(task), task, req.userId, status, beforeId ?? null);
+    const { status, beforeId, proof } = parse(moveTaskSchema, req.body);
+    const moved = await moveTask(await projectOf(task), task, req.userId, status, beforeId ?? null, proof);
     res.json({ task: toTask(moved) });
   }),
 );

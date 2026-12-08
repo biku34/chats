@@ -48,6 +48,14 @@ export const toTask = (t: TaskDoc): TaskDto => ({
     ...(p.duration != null ? { duration: p.duration } : {}),
   })),
   commentCount: t.commentCount,
+  completion: t.completion
+    ? {
+        images: t.completion.images.map((i) => toMedia(i)!),
+        note: t.completion.note ?? '',
+        by: String(t.completion.by),
+        at: iso(t.completion.at)!,
+      }
+    : null,
   archived: t.archived,
   createdAt: iso((t as any).createdAt)!,
   updatedAt: iso((t as any).updatedAt)!,

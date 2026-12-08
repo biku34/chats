@@ -52,7 +52,8 @@ export const registerSchema = z.object({
   invite: z.string().max(200).optional(),
 });
 export const changePasswordSchema = z.object({ currentPassword: z.string().min(1).max(72), newPassword });
-export const loginSchema = z.object({ email, password: z.string().min(1).max(72) });
+/** Signs in with a full email, or just the name before the @ when only one account has it. */
+export const loginSchema = z.object({ email: z.string().trim().toLowerCase().min(1, 'Enter your email or username').max(200), password: z.string().min(1).max(72) });
 
 export const createWorkspaceSchema = z.object({ name });
 export const inviteSchema = z.object({ email, role: z.enum(['admin', 'member', 'viewer']) });
@@ -142,6 +143,11 @@ export const moveTaskSchema = z.object({
   status: z.string().max(40),
   /** Place the card directly before this task; null or omitted places it at the end. */
   beforeId: objectId.nullable().optional(),
+  /** Optional photos and a note showing the finished work, kept when the task is marked done. */
+  proof: z.object({
+    images: z.array(mediaSchema).max(LIMITS.images).default([]),
+    note: z.string().trim().max(LIMITS.description).default(''),
+  }).optional(),
 });
 
 export const taskQuerySchema = z.object({
@@ -191,6 +197,8 @@ export interface TaskDto {
   priority: Priority; status: string; order: number; assignees: string[]; labels: string[];
   dueDate: string | null; reporterId: string; images: MediaDto[]; voiceNote: MediaDto | null;
   placeholders: Placeholder[]; commentCount: number; archived: boolean; createdAt: string; updatedAt: string;
+  /** What the person who finished it attached when marking it done. */
+  completion: { images: MediaDto[]; note: string; by: string; at: string } | null;
 }
 export interface MessageDto {
   id: string; taskId: string; sender: { id: string; name: string }; type: 'text' | 'image' | 'voice' | 'system';

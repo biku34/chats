@@ -74,7 +74,7 @@ export function VoiceRecorder({ value, onChange }: { value: Recording | null; on
       return;
     }
     const mimeType = MIME.find((m) => MediaRecorder.isTypeSupported(m));
-    const rec = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 32_000 });
+    const rec = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 64_000 });
     const chunks: Blob[] = [];
     const began = Date.now();
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);

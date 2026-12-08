@@ -101,7 +101,7 @@ function PasswordModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function UserMenu({ me, compact }: { me: UserDto; compact?: boolean }) {
+function UserMenu({ me, compact, tab }: { me: UserDto; compact?: boolean; tab?: boolean }) {
   const router = useRouter();
   const client = useQueryClient();
   const toast = useToast();
@@ -115,9 +115,9 @@ function UserMenu({ me, compact }: { me: UserDto; compact?: boolean }) {
   }
   return (
     <>
-      <Popover label="Your account" side="top" align={compact ? 'right' : 'left'} panel="sm:w-60"
-        className={compact ? 'rounded-full' : 'flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-sunken'}
-        trigger={compact ? <Avatar name={me.name} size="lg" /> : (
+      <Popover label="Your account" side="top" align={compact || tab ? 'right' : 'left'} panel="sm:w-60"
+        className={tab ? 'tab-item' : compact ? 'rounded-full' : 'flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left hover:bg-sunken'}
+        trigger={tab ? <><Avatar name={me.name} size="sm" /><span>You</span></> : compact ? <Avatar name={me.name} size="lg" /> : (
           <><Avatar name={me.name} size="lg" /><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{me.name}</span><span className="block truncate text-xs text-muted">{me.email}</span></span></>
         )}>
         {(close) => (
@@ -223,7 +223,18 @@ export function Shell({ children, workspaceId, title, tabs, actions, fill }: {
           </div>
           {tabs && <div className="flex justify-center px-2.5 pb-2 md:hidden">{tabs}</div>}
         </header>
-        <main className={fill ? 'flex min-h-0 flex-1 flex-col' : 'safe-bottom min-h-0 flex-1 overflow-y-auto p-3 sm:p-6'}>{children}</main>
+        <main className={fill ? 'flex min-h-0 flex-1 flex-col' : 'min-h-0 flex-1 overflow-y-auto p-3 pb-6 sm:p-6'}>{children}</main>
+        {/* Phones and the installed app get app-style tabs at the bottom, in thumb reach. */}
+        <nav aria-label="Sections" className="shrink-0 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)] lg:hidden">
+          <div className="grid h-14 grid-cols-3">
+            {([[`/w/${workspaceId}`, 'board', 'Tasks'], [`/w/${workspaceId}/people`, 'users', 'Team']] as const).map(([href, icon, label]) => (
+              <Link key={href} href={href} aria-current={path === href ? 'page' : undefined} className={`tab-item ${path === href ? 'text-accent' : ''}`}>
+                <Icon name={icon} size={20} />{label}
+              </Link>
+            ))}
+            <UserMenu me={me.data} tab />
+          </div>
+        </nav>
       </div>
     </div>
   );

@@ -10,6 +10,8 @@ const schema = z.object({
   CLOUDINARY_CLOUD_NAME: z.string().default(''),
   CLOUDINARY_API_KEY: z.string().default(''),
   CLOUDINARY_API_SECRET: z.string().default(''),
+  /** The product's own folder in Cloudinary; everything SAM uploads goes under it. */
+  CLOUDINARY_FOLDER: z.string().regex(/^[\w-]+(\/[\w-]+)*$/).default('sam'),
   APP_URL: z.string().default(''),
   VERCEL_PROJECT_PRODUCTION_URL: z.string().default(''),
   CRON_SECRET: z.string().default(''),

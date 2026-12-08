@@ -15,6 +15,7 @@ export async function purgeTasks(tasks: any[]) {
     await destroyMessageAssets(await Message.find({ taskId: task._id }));
     for (const img of task.images) await destroyAsset(img.publicId, 'image');
     if (task.voiceNote?.publicId) await destroyAsset(task.voiceNote.publicId, 'audio');
+    for (const img of task.completion?.images ?? []) await destroyAsset(img.publicId, 'image');
     await Promise.all([
       Message.deleteMany({ taskId: task._id }),
       Activity.deleteMany({ taskId: task._id }),

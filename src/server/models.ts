@@ -114,6 +114,13 @@ const taskSchema = new Schema(
     images: [media],
     voiceNote: { type: media, default: null },
     placeholders: [placeholder],
+    completion: {
+      type: new Schema(
+        { images: [media], note: { type: String, default: '' }, by: { type: Schema.Types.ObjectId, ref: 'User' }, at: Date },
+        { _id: false },
+      ),
+      default: null,
+    },
     commentCount: { type: Number, default: 0 },
     archived: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },

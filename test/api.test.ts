@@ -102,6 +102,13 @@ describe('auth', () => {
     expect(res.status).toBe(403);
   });
 
+  it('signs in with just the name before the @', async () => {
+    const guest = await client('guest');
+    expect((await guest.call('post', '/auth/login').send({ email: 'owner', password: 'test-password-1' })).status).toBe(200);
+    expect((await guest.call('post', '/auth/login').send({ email: 'owner', password: 'nope-nope' })).status).toBe(401);
+    expect((await guest.call('post', '/auth/login').send({ email: 'own.r', password: 'test-password-1' })).status).toBe(401);
+  });
+
   it('rejects wrong passwords and short passwords', async () => {
     expect((await outsider.call('post', '/auth/login').send({ email: owner.email, password: 'nope-nope' })).status).toBe(401);
     const res = await outsider.call('post', '/auth/register').send({ name: 'x', email: 'x@example.test', password: 'short' });
@@ -138,8 +145,8 @@ describe('tasks and permissions', () => {
     const res = await owner.call('post', `/projects/${projectId}/tasks`).send({
       title: 'Login button misaligned',
       priority: 'high',
-      images: [{ url: 'https://example.test/a', publicId: `chats/${workspaceId}/images/a` }],
-      voiceNote: { url: 'https://example.test/v', publicId: `chats/${workspaceId}/audio/v`, duration: 42 },
+      images: [{ url: 'https://example.test/a', publicId: `sam/${workspaceId}/photos/a` }],
+      voiceNote: { url: 'https://example.test/v', publicId: `sam/${workspaceId}/voice-notes/v`, duration: 42 },
     });
     expect(res.status).toBe(201);
     taskId = res.body.task.id;
@@ -148,7 +155,7 @@ describe('tasks and permissions', () => {
   });
 
   it('rejects attachments from another folder or over the size limit', async () => {
-    for (const publicId of ['chats/000000000000000000000000/images/a', `chats/${workspaceId}/images/huge`]) {
+    for (const publicId of ['sam/000000000000000000000000/photos/a', `sam/${workspaceId}/photos/huge`]) {
       const res = await owner
         .call('post', `/projects/${projectId}/tasks`)
         .send({ title: 'bad', images: [{ url: 'https://example.test/a', publicId }] });
@@ -328,8 +335,14 @@ describe('files kept in the database', () => {
     expect((await worker.call('get', url).set('range', 'bytes=0-3')).status).toBe(206);
     expect((await outsider.call('get', url)).status).toBe(404);
 
-    const done = await worker.call('patch', `/tasks/${made.body.task.id}/move`).send({ status: 'done' });
+    const proof = await put(worker, 'image', png);
+    const done = await worker.call('patch', `/tasks/${made.body.task.id}/move`)
+      .send({ status: 'done', proof: { images: [proof.body.media], note: 'Fixed it' } });
     expect(done.body.task.status).toBe('done');
+    expect(done.body.task.completion).toMatchObject({ note: 'Fixed it', by: worker.id });
+    expect(done.body.task.completion.images).toHaveLength(1);
+    const reopened = await owner.call('patch', `/tasks/${made.body.task.id}/move`).send({ status: 'todo' });
+    expect(reopened.body.task.completion).toBeNull();
   });
 
   it('rejects files that are not what they claim, are too large, or come from outsiders', async () => {

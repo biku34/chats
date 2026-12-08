@@ -47,14 +47,21 @@ authRouter.post(
   }),
 );
 
+/** "ansh" finds ansh@chats.com, but only when no other account shares that name. */
+async function byUsername(name: string) {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matches = await User.find({ email: new RegExp(`^${escaped}@`) }).limit(2);
+  return matches.length === 1 ? matches[0]! : null;
+}
+
 authRouter.post(
   '/auth/login',
   authLimiter,
   h(async (req, res) => {
-    const { email, password } = parse(loginSchema, req.body);
-    const user = await User.findOne({ email });
+    const { email: login, password } = parse(loginSchema, req.body);
+    const user = login.includes('@') ? await User.findOne({ email: login }) : await byUsername(login);
     const ok = await bcrypt.compare(password, user?.passwordHash ?? dummyHash);
-    if (!user || !ok) throw unauthorized('Incorrect email or password');
+    if (!user || !ok) throw unauthorized('Incorrect email, username or password');
     await startSession(res, user.id);
     res.json({ user: toUser(user) });
   }),

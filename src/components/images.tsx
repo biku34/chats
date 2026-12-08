@@ -21,7 +21,7 @@ export function ImageGrid({ images, onRemove }: { images: MediaDto[]; onRemove?:
   );
 }
 
-export function ImagePicker({ files, onChange }: { files: File[]; onChange: (next: File[]) => void }) {
+export function ImagePicker({ files, onChange, prompt }: { files: File[]; onChange: (next: File[]) => void; prompt?: string }) {
   const [problem, setProblem] = useState('');
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files]);
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews]);
@@ -38,7 +38,7 @@ export function ImagePicker({ files, onChange }: { files: File[]; onChange: (nex
     <div className="space-y-2">
       <label onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); add(e.dataTransfer.files); }}
         className="block cursor-pointer rounded-xl border border-dashed border-line px-3 py-4 text-center text-[13px] text-muted focus-within:outline-2 hover:border-accent/60 hover:bg-sunken">
-        Drop images here or browse (max {LIMITS.images}, 10 MB each)
+        {prompt ?? `Drop images here or browse (max ${LIMITS.images})`}
         <input type="file" multiple accept={IMAGE_MIME.join(',')} className="sr-only" onChange={(e) => { add(e.target.files ?? []); e.target.value = ''; }} />
       </label>
       {files.length > 0 && (
@@ -46,7 +46,7 @@ export function ImagePicker({ files, onChange }: { files: File[]; onChange: (nex
           {files.map((f, i) => (
             <li key={previews[i]} className="relative">
               <img src={previews[i]} alt={f.name} className="size-20 rounded-xl border border-line object-cover" />
-              <button type="button" aria-label={`Remove ${f.name}`} className="btn btn-icon btn-sm absolute right-1 top-1" onClick={() => onChange(files.filter((_, j) => j !== i))}><Icon name="x" size={12} /></button>
+              <button type="button" aria-label={`Remove ${f.name}`} className="absolute -right-1.5 -top-1.5 flex size-6 items-center justify-center rounded-full border border-line bg-raised shadow-soft" onClick={() => onChange(files.filter((_, j) => j !== i))}><Icon name="x" size={12} /></button>
             </li>
           ))}
         </ul>

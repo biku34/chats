@@ -77,7 +77,7 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
           </div>
           <form onSubmit={submit} method="post" noValidate className="space-y-3.5">
             {register && <label className="block"><span className="label">Name</span><input name="name" autoComplete="name" className="field h-11" required /></label>}
-            <label className="block"><span className="label">Work email</span><input name="email" type="email" autoComplete="email" autoCapitalize="none" placeholder="you@company.com" className="field h-11" required /></label>
+            <label className="block"><span className="label">{register ? 'Work email' : 'Email or username'}</span><input name="email" type={register ? 'email' : 'text'} autoComplete={register ? 'email' : 'username'} autoCapitalize="none" spellCheck={false} placeholder={register ? 'you@company.com' : 'you@company.com or your name'} className="field h-11" required /></label>
             <label className="block"><span className="label">Password</span><input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'} className="field h-11" required /></label>
             <ErrorNote>{error}</ErrorNote>
             <button className="btn btn-primary h-11 w-full text-sm" disabled={busy}>

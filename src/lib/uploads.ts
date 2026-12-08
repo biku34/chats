@@ -14,15 +14,15 @@ export function imageProblem(file: File) {
   return null;
 }
 
-/** Compresses pictures, then sends the file to Cloudinary if configured, otherwise to the database. */
+/** Shrinks pictures (not their quality), then sends the file to Cloudinary if configured, otherwise to the database. */
 export async function upload(
   workspaceId: string,
   kind: 'image' | 'audio',
   original: Blob,
   duration?: number,
 ): Promise<MediaInput> {
-  const file = kind === 'image' ? await compressImage(original) : original;
   const { storage } = await api<{ storage: 'cloudinary' | 'database' }>('/uploads/status');
+  const file = kind === 'image' ? await compressImage(original, storage === 'database' ? LIMITS.storedBytes : LIMITS.imageBytes) : original;
 
   if (storage === 'database') {
     if (file.size > LIMITS.storedBytes) throw new Error(`${kind === 'image' ? 'Images' : 'Audio files'} must be 4 MB or smaller`);
@@ -51,4 +51,5 @@ export async function upload(
 
 const transform = (url: string, params: string) => url.replace('/upload/', `/upload/${params}/`);
 export const thumbUrl = (url: string) => transform(url, 'c_fill,w_240,h_240,f_auto,q_auto');
-export const fullUrl = (url: string) => transform(url, 'f_auto,q_auto');
+// The full view asks Cloudinary for its best quality setting, so nothing visible is lost.
+export const fullUrl = (url: string) => transform(url, 'f_auto,q_auto:best');

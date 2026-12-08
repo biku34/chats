@@ -6,7 +6,7 @@ import { useMemo, useState } from 'react';
 import { PRIORITIES, type MemberDto, type ProjectDto, type Role, type TaskDto } from '@/shared';
 import { AudioPlayer } from '@/components/audio';
 import { Icon } from '@/components/icons';
-import { ImageGrid, Placeholders } from '@/components/images';
+import { ImageGrid, ImagePicker, Placeholders } from '@/components/images';
 import { useToast } from '@/components/providers';
 import { PageTitle, Shell } from '@/components/shell';
 import { removeTask, tasksKey, upsertTask } from '@/components/task-cache';
@@ -15,6 +15,7 @@ import { Deadline } from '@/components/ticket-stream';
 import { TicketView } from '@/components/ticket-view';
 import { Avatar, Empty, ErrorNote, Loading, PriorityBadge, SEVERITY } from '@/components/ui';
 import { api, errorText } from '@/lib/api';
+import { upload } from '@/lib/uploads';
 import { when } from '@/lib/format';
 import { useMe, useMembers, useProjects, useWorkspaces } from '@/lib/queries';
 import { useLiveEvents, useRoom } from '@/lib/realtime';
@@ -49,7 +50,14 @@ function Dashboard({ project, members, meId, role }: { project: ProjectDto; memb
   });
   const [tab, setTab] = useState<'open' | 'done'>('open');
   const [openId, setOpenId] = useState<string | null>(null);
+  // On phones the new task opens as a full-screen sheet, so the list gets the whole screen.
+  const [composing, setComposing] = useState(false);
   const [saving, setSaving] = useState('');
+  // The task being marked done with optional photos of the finished work.
+  const [finishing, setFinishing] = useState<string | null>(null);
+  const [proofFiles, setProofFiles] = useState<File[]>([]);
+  const [proofNote, setProofNote] = useState('');
+  const startFinish = (id: string | null) => { setFinishing(id); setProofFiles([]); setProofNote(''); };
   const workers = members.filter((m) => m.role === 'member');
   // With a single person to hand work to, they are chosen already.
   const assign = useMemo(() => (workers.length === 1 ? [workers[0]!.userId] : undefined), [workers.map((w) => w.userId).join()]);
@@ -63,11 +71,14 @@ function Dashboard({ project, members, meId, role }: { project: ProjectDto; memb
     'task:deleted': ({ id }: { id: string }) => removeTask(client, project.id, id),
   });
 
-  async function setDone(task: TaskDto, done: boolean) {
+  async function setDone(task: TaskDto, done: boolean, proof?: { files: File[]; note: string }) {
     setSaving(task.id);
     try {
-      const result = await api<{ task: TaskDto }>(`/tasks/${task.id}/move`, { method: 'PATCH', body: { status: done ? 'done' : 'todo' } });
+      const images = proof ? await Promise.all(proof.files.map((f) => upload(project.workspaceId, 'image', f))) : [];
+      const body = { status: done ? 'done' : 'todo', ...(proof && (images.length || proof.note.trim()) ? { proof: { images, note: proof.note.trim() } } : {}) };
+      const result = await api<{ task: TaskDto }>(`/tasks/${task.id}/move`, { method: 'PATCH', body });
       upsertTask(client, result.task);
+      if (finishing === task.id) startFinish(null);
       toast(done ? `${task.key} marked done` : `${task.key} reopened`);
     } catch (err) {
       toast(errorText(err));
@@ -92,9 +103,9 @@ function Dashboard({ project, members, meId, role }: { project: ProjectDto; memb
 
   return (
     // Wide screens: the new task stays put on the left while the list scrolls on the right.
-    <div className={`mx-auto flex flex-col gap-5 pb-6 ${admin ? 'max-w-2xl lg:grid lg:h-full lg:max-w-7xl lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-6 lg:pb-0' : 'max-w-2xl'}`}>
+    <div className={`mx-auto flex flex-col gap-5 ${admin ? 'max-w-2xl pb-20 lg:grid lg:h-full lg:max-w-7xl lg:grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-6 lg:pb-0' : 'max-w-2xl'}`}>
       {admin && (
-        <section aria-label="New task" className="space-y-2 lg:min-h-0 lg:overflow-y-auto lg:p-1">
+        <section aria-label="New task" className="hidden space-y-2 lg:block lg:min-h-0 lg:overflow-y-auto lg:p-1">
           <h2 className="eyebrow hidden lg:flex lg:h-11 lg:items-center">New task</h2>
           {!workers.length && (
             <p className="rounded-xl border border-accent/30 bg-accent/8 p-3 text-[13px]">
@@ -119,7 +130,7 @@ function Dashboard({ project, members, meId, role }: { project: ProjectDto; memb
           {tasks.isLoading && <Loading />}
           {tasks.data && !list.length && (
             <Empty icon="check" title={tab === 'done' ? 'Nothing finished yet' : admin ? 'No open tasks' : 'You’re all caught up'}>
-              {tab === 'open' ? (admin ? 'Post a task above and it appears here.' : 'New tasks assigned to you appear here automatically.') : 'Completed tasks are listed here.'}
+              {tab === 'open' ? (admin ? 'Post a task and it appears here.' : 'New tasks assigned to you appear here automatically.') : 'Completed tasks are listed here.'}
             </Empty>
           )}
 
@@ -145,6 +156,26 @@ function Dashboard({ project, members, meId, role }: { project: ProjectDto; memb
                     <ImageGrid images={t.images} />
                     {t.voiceNote && <AudioPlayer src={t.voiceNote.url} duration={t.voiceNote.duration} />}
                     <Placeholders items={t.placeholders} />
+                    {t.completion && (
+                      <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-emerald-500/6 p-3">
+                        <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"><Icon name="check" size={12} />Finished by {nameOf(t.completion.by)} · {when(t.completion.at)}</p>
+                        {t.completion.note && <p className="whitespace-pre-line break-words text-sm">{t.completion.note}</p>}
+                        <ImageGrid images={t.completion.images} />
+                      </div>
+                    )}
+                    {finishing === t.id && (
+                      <div className="animate-rise space-y-2.5 rounded-xl border border-line bg-sunken/60 p-3">
+                        <p className="text-[13px] font-semibold">Mark as done</p>
+                        <ImagePicker files={proofFiles} onChange={setProofFiles} prompt="Add photos of the finished work (optional)" />
+                        <textarea className="field min-h-16 resize-y" maxLength={4000} placeholder="Add a note (optional)" aria-label="Note" value={proofNote} onChange={(e) => setProofNote(e.target.value)} />
+                        <div className="flex gap-2 max-sm:[&>*]:flex-1 sm:justify-end">
+                          <button type="button" className="btn" disabled={saving === t.id} onClick={() => startFinish(null)}>Cancel</button>
+                          <button type="button" className="btn btn-primary" disabled={saving === t.id} onClick={() => void setDone(t, true, { files: proofFiles, note: proofNote })}>
+                            <Icon name="check" />{saving === t.id ? (proofFiles.length ? 'Uploading…' : 'Saving…') : 'Mark done'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                     <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
                       <span className="flex min-w-0 items-center gap-2 text-xs text-muted">
                         <Avatar size="sm" name={nameOf(admin ? t.assignees[0] ?? t.reporterId : t.reporterId)} />
@@ -154,7 +185,7 @@ function Dashboard({ project, members, meId, role }: { project: ProjectDto; memb
                         <button type="button" className="btn btn-ghost" onClick={() => setOpenId(t.id)}><Icon name="chat" />{t.commentCount || 'Reply'}</button>
                         {canFinish && (finished
                           ? <button type="button" className="btn" disabled={saving === t.id} onClick={() => void setDone(t, false)}>Reopen</button>
-                          : <button type="button" className="btn btn-primary" disabled={saving === t.id} onClick={() => void setDone(t, true)}><Icon name="check" />{saving === t.id ? 'Saving…' : 'Done'}</button>)}
+                          : finishing !== t.id && <button type="button" className="btn btn-primary" disabled={saving === t.id} onClick={() => (admin ? void setDone(t, true) : startFinish(t.id))}><Icon name="check" />{saving === t.id ? 'Saving…' : 'Done'}</button>)}
                       </span>
                     </div>
                   </div>
@@ -164,6 +195,30 @@ function Dashboard({ project, members, meId, role }: { project: ProjectDto; memb
           </ul>
         </div>
       </section>
+
+      {admin && !composing && (
+        <button type="button" onClick={() => setComposing(true)}
+          className="btn btn-primary fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-[max(1rem,env(safe-area-inset-right))] z-30 h-12 animate-pop rounded-full px-5 text-sm shadow-lift lg:hidden">
+          <Icon name="plus" size={18} />New task
+        </button>
+      )}
+      {admin && composing && (
+        <div role="dialog" aria-modal="true" aria-label="New task" className="safe-top fixed inset-0 z-40 flex animate-rise flex-col bg-bg lg:hidden"
+          onKeyDown={(e) => e.key === 'Escape' && setComposing(false)}>
+          <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line bg-panel px-2.5">
+            <button type="button" className="btn btn-ghost btn-icon" aria-label="Close" onClick={() => setComposing(false)}><Icon name="x" size={20} /></button>
+            <h2 className="text-sm font-semibold">New task</h2>
+          </header>
+          <div className="safe-bottom min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+            {!workers.length && (
+              <p className="rounded-xl border border-accent/30 bg-accent/8 p-3 text-[13px]">
+                Add the person who will do the work first. <Link className="font-semibold text-accent underline" href={`/w/${project.workspaceId}/people`}>Open Team</Link>
+              </p>
+            )}
+            <TicketComposer assignment autoFocus project={project} assign={assign} popoverSide="bottom" onCreated={() => { setTab('open'); setComposing(false); }} />
+          </div>
+        </div>
+      )}
 
       {openId && (
         <div className="fixed inset-0 z-40">
