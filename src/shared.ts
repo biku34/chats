@@ -30,8 +30,9 @@ export const LIMITS = {
   imageBytes: 25 * 1024 * 1024,
   /** Largest file kept in the database; below the serverless request limit. */
   storedBytes: 4 * 1024 * 1024,
-  audioBytes: 15 * 1024 * 1024,
-  voiceSeconds: 180,
+  /** A 30-minute voice note is about 15 MB at the recorder's quality; the rest is headroom for uploaded files. */
+  audioBytes: 60 * 1024 * 1024,
+  voiceSeconds: 30 * 60,
   messagePage: 50,
 };
 export const IMAGE_FORMATS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];

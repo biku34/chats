@@ -102,7 +102,7 @@ export function VoiceRecorder({ value, onChange }: { value: Recording | null; on
     setProblem('');
     const url = URL.createObjectURL(file);
     const duration = await fileDuration(url);
-    if (file.size > LIMITS.audioBytes || duration > LIMITS.voiceSeconds) return setProblem('Audio must be 3 minutes and 15 MB or less.');
+    if (file.size > LIMITS.audioBytes || duration > LIMITS.voiceSeconds) return setProblem(`Audio must be ${LIMITS.voiceSeconds / 60} minutes and ${LIMITS.audioBytes / 1048576} MB or less.`);
     onChange({ blob: file, duration, url });
   }
 

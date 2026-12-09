@@ -158,14 +158,15 @@ describe('tasks and permissions', () => {
     expect((await live.next('task:created')).id).toBe(taskId);
   });
 
-  it('accepts an iPhone voice note, trusting the recorder’s length, but not one that is too long', async () => {
+  it('accepts an iPhone voice note, trusting the recorder’s length, but not one over 30 minutes', async () => {
     const send = (duration: number) => owner.call('post', `/projects/${projectId}/tasks`).send({
       dueDate: DUE, title: 'voice', voiceNote: { url: 'https://example.test/v', publicId: `sam/${workspaceId}/voice-notes/iphone`, duration },
     });
     const ok = await send(70);
     expect(ok.status).toBe(201);
     expect(ok.body.task.voiceNote.duration).toBe(70);
-    expect((await send(400)).status).toBe(400);
+    expect((await send(15 * 60)).status).toBe(201);
+    expect((await send(31 * 60)).status).toBe(400);
   });
 
   it('requires a deadline and records when work is finished', async () => {
