@@ -112,7 +112,9 @@ const taskSchema = new Schema(
     dueDate: { type: Date, default: null },
     reporterId: ref('User'),
     images: [media],
+    /** The single note older tasks were saved with; read as the first of voiceNotes. */
     voiceNote: { type: media, default: null },
+    voiceNotes: [media],
     placeholders: [placeholder],
     doneAt: { type: Date, default: null },
     completion: {

@@ -42,7 +42,7 @@ export const TicketComposer = forwardRef<ComposerHandle, Props>(function TicketC
   const [due, setDue] = useState<string | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [voiceOpen, setVoiceOpen] = useState(false);
-  const [voice, setVoice] = useState<Recording | null>(null);
+  const [voices, setVoices] = useState<Recording[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [missingDue, setMissingDue] = useState(false);
@@ -60,30 +60,30 @@ export const TicketComposer = forwardRef<ComposerHandle, Props>(function TicketC
     setFiles(next.slice(0, LIMITS.images));
   }
 
-  const hasContent = Boolean(title.trim() || note.trim() || files.length || voice);
+  const hasContent = Boolean(title.trim() || note.trim() || files.length || voices.length);
 
   async function submit() {
     if (busy || !hasContent) return;
     if (assignment && !assignees.length) return setError('Choose who this task is for');
     if (!due) { setMissingDue(true); return setError('Choose a deadline'); }
     // A task may be only pictures or a voice note, so it is named from what it holds.
-    const name = title.trim() || note.trim().split('\n')[0]!.slice(0, LIMITS.title) || (voice ? 'Voice note task' : 'Photo task');
+    const name = title.trim() || note.trim().split('\n')[0]!.slice(0, LIMITS.title) || (voices.length ? 'Voice note task' : 'Photo task');
     const draft: CreateTaskInput = { title: name, description: note, priority, assignees, dueDate: due };
     const check = createTaskSchema.safeParse(draft);
     if (!check.success) return setError(check.error.issues[0]!.message);
     setBusy(true);
     setError('');
     try {
-      // Photos and the voice note upload side by side.
-      const [images, voiceNote] = await Promise.all([
+      // Photos and voice notes all upload side by side.
+      const [images, voiceNotes] = await Promise.all([
         Promise.all(files.map((f) => upload(project.workspaceId, 'image', f))),
-        voice ? upload(project.workspaceId, 'audio', voice.blob, voice.duration) : null,
+        Promise.all(voices.map((v) => upload(project.workspaceId, 'audio', v.blob, v.duration))),
       ]);
-      const body: CreateTaskInput = { ...draft, images, voiceNote };
+      const body: CreateTaskInput = { ...draft, images, voiceNotes };
       const { task } = await api<{ task: TaskDto }>(`/projects/${project.id}/tasks`, { method: 'POST', body });
       upsertTask(client, task);
       setTitle(''); setNote(''); setNoteOpen(false); setPriority('medium');
-      setAssignees(assign ?? []); setDue(null); setFiles([]); setVoice(null); setVoiceOpen(false);
+      setAssignees(assign ?? []); setDue(null); setFiles([]); setVoices([]); setVoiceOpen(false);
       onCreated?.(task);
       requestAnimationFrame(() => input.current?.focus());
     } catch (err) {
@@ -126,7 +126,7 @@ export const TicketComposer = forwardRef<ComposerHandle, Props>(function TicketC
               ))}
             </ul>
           )}
-          {voiceOpen && <VoiceRecorder value={voice} onChange={setVoice} />}
+          {(voiceOpen || voices.length > 0) && <VoiceRecorder value={voices} onChange={setVoices} />}
         </div>
       )}
       <div className="px-3"><ErrorNote>{error}</ErrorNote></div>
@@ -147,7 +147,8 @@ export const TicketComposer = forwardRef<ComposerHandle, Props>(function TicketC
           <Icon name="image" size={14} />{files.length ? `${files.length} photo${files.length > 1 ? 's' : ''}` : 'Photos'}
           <input type="file" multiple accept={IMAGE_MIME.join(',')} className="sr-only" onChange={(e) => { addFiles(e.target.files ?? []); e.target.value = ''; }} />
         </label>
-        <button type="button" className={`chip ${voiceOpen ? 'chip-on' : ''}`} aria-pressed={voiceOpen} onClick={() => { setVoiceOpen(!voiceOpen); setVoice(null); }}><Icon name="mic" size={14} />Voice</button>
+        <button type="button" className={`chip ${voiceOpen || voices.length ? 'chip-on' : ''}`} aria-pressed={voiceOpen || voices.length > 0}
+          onClick={() => { if (!voices.length) setVoiceOpen(!voiceOpen); }}><Icon name="mic" size={14} />{voices.length ? `${voices.length} voice note${voices.length > 1 ? 's' : ''}` : 'Voice'}</button>
         {!assignment && <button type="button" className={`chip ${noteOpen || note ? 'chip-on' : ''}`} aria-pressed={noteOpen} onClick={() => setNoteOpen(!noteOpen)}><Icon name="note" size={14} />Notes</button>}
         </div>
         <button className={`btn btn-primary shrink-0 self-end rounded-full px-3 sm:px-4 ${assignment ? 'ml-auto max-sm:w-full' : ''}`} aria-label="Post task" disabled={busy || !hasContent}>

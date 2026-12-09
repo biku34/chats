@@ -1,7 +1,7 @@
 import type { Types } from 'mongoose';
 import { PRIORITY_LABELS, type CreateTaskData, type MediaInput, type Priority, type UpdateTaskInput } from '@/shared';
 import { badRequest, forbidden, notFound } from '../../lib/errors';
-import { toMedia, toTask } from '../../lib/serialize';
+import { toMedia, toTask, voiceNotesOf } from '../../lib/serialize';
 import { Project, Task, type ProjectDoc, type TaskDoc, type WorkspaceDoc } from '../../models';
 import { emit, rooms } from '../../realtime/events';
 import { record } from '../messages/service';
@@ -37,12 +37,23 @@ const verifyImages = (images: MediaInput[], workspaceId: string, existing: TaskD
     }),
   );
 
+/** Already-attached voice notes are kept as stored; only new ones are looked up. */
+const verifyVoiceNotes = (notes: MediaInput[], workspaceId: string, existing: TaskDoc | null = null) => {
+  const current = existing ? voiceNotesOf(existing) : [];
+  return Promise.all(
+    notes.map(async (note) => {
+      const kept = current.find((e) => e.publicId === note.publicId);
+      return kept ? toMedia(kept)! : verifyAsset(note, workspaceId, 'audio');
+    }),
+  );
+};
+
 export async function createTask(project: ProjectDoc, workspace: WorkspaceDoc, actorId: string, input: CreateTaskData) {
   if (project.archived) throw badRequest('This project is archived');
   statusName(project, input.status);
   assertMembers(workspace, input.assignees);
   const images = await verifyImages(input.images, workspace.id);
-  const voiceNote = input.voiceNote ? await verifyAsset(input.voiceNote, workspace.id, 'audio') : null;
+  const voiceNotes = await verifyVoiceNotes(input.voiceNotes, workspace.id);
 
   const counted = await Project.findByIdAndUpdate(project._id, { $inc: { taskCounter: 1 } }, { new: true });
   if (!counted) throw notFound('Project');
@@ -50,7 +61,7 @@ export async function createTask(project: ProjectDoc, workspace: WorkspaceDoc, a
     ...input,
     assignees: [...new Set(input.assignees)],
     images,
-    voiceNote,
+    voiceNotes,
     key: `${counted.key}-${counted.taskCounter}`,
     projectId: project._id,
     workspaceId: workspace._id,
@@ -131,11 +142,20 @@ export async function updateTask(
       task.set('images', images);
     }
   }
-  if (input.voiceNote !== undefined && input.voiceNote?.publicId !== task.voiceNote?.publicId) {
-    const voice = input.voiceNote ? await verifyAsset(input.voiceNote, workspace.id, 'audio') : null;
-    if (task.voiceNote?.publicId) orphaned.push({ publicId: task.voiceNote.publicId, kind: 'audio' });
-    events.push({ action: 'voiceNote', text: voice ? 'Voice note updated' : 'Voice note removed' });
-    task.set('voiceNote', voice);
+  if (input.voiceNotes !== undefined) {
+    const before = voiceNotesOf(task);
+    const notes = await verifyVoiceNotes(input.voiceNotes, workspace.id, task);
+    const keep = new Set(notes.map((n) => n.publicId));
+    const removed = before.filter((n) => !keep.has(n.publicId));
+    if (removed.length || notes.length !== before.length) {
+      removed.forEach((n) => orphaned.push({ publicId: n.publicId, kind: 'audio' }));
+      events.push({
+        action: 'voiceNote',
+        text: notes.length > before.length ? 'Voice note added' : notes.length < before.length ? 'Voice note removed' : 'Voice notes updated',
+      });
+      task.set('voiceNote', null);
+      task.set('voiceNotes', notes);
+    }
   }
   if (input.placeholders !== undefined && JSON.stringify(input.placeholders) !== JSON.stringify(toTask(task).placeholders)) {
     events.push({ action: 'attachments' });

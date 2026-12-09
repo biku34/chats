@@ -22,7 +22,7 @@ export function TaskDetails({ task, project, members, canEdit, canMove, save }: 
   const [description, setDescription] = useState(task.description);
   const [labels, setLabels] = useState(task.labels.join(', '));
   const [files, setFiles] = useState<File[]>([]);
-  const [voice, setVoice] = useState<Recording | null>(null);
+  const [voices, setVoices] = useState<Recording[]>([]);
   const [uploading, setUploading] = useState(false);
   useEffect(() => setLabels(task.labels.join(', ')), [task.labels.join(',')]);
   const reporter = members.find((m) => m.userId === task.reporterId)?.name ?? 'Former user';
@@ -31,12 +31,12 @@ export function TaskDetails({ task, project, members, canEdit, canMove, save }: 
     setUploading(true);
     try {
       const images = await Promise.all(files.map((f) => upload(task.workspaceId, 'image', f)));
-      const voiceNote = voice ? await upload(task.workspaceId, 'audio', voice.blob, voice.duration) : undefined;
+      const voiceNotes = await Promise.all(voices.map((v) => upload(task.workspaceId, 'audio', v.blob, v.duration)));
       const ok = await save({
         ...(images.length ? { images: [...task.images, ...images] } : {}),
-        ...(voiceNote ? { voiceNote } : {}),
+        ...(voiceNotes.length ? { voiceNotes: [...task.voiceNotes, ...voiceNotes] } : {}),
       });
-      if (ok) { setFiles([]); setVoice(null); }
+      if (ok) { setFiles([]); setVoices([]); }
     } catch (err) { toast(errorText(err)); }
     setUploading(false);
   }
@@ -80,22 +80,22 @@ export function TaskDetails({ task, project, members, canEdit, canMove, save }: 
 
       <div className="space-y-2">
         <span className="label">Attachments</span>
-        {task.voiceNote && (
-          <div className="flex flex-wrap items-center gap-2">
-            <AudioPlayer src={task.voiceNote.url} duration={task.voiceNote.duration} />
-            {canEdit && <button type="button" className="btn btn-danger btn-sm" onClick={() => confirm('Remove the voice note?') && void save({ voiceNote: null })}>Remove</button>}
+        {task.voiceNotes.map((note) => (
+          <div key={note.publicId} className="flex flex-wrap items-center gap-2">
+            <AudioPlayer src={note.url} duration={note.duration} />
+            {canEdit && <button type="button" className="btn btn-danger btn-sm" onClick={() => confirm('Remove this voice note?') && void save({ voiceNotes: task.voiceNotes.filter((n) => n.publicId !== note.publicId) })}>Remove</button>}
           </div>
-        )}
+        ))}
         <ImageGrid images={task.images} onRemove={canEdit ? (id) => confirm('Remove this image?') && void save({ images: task.images.filter((i) => i.publicId !== id) }) : undefined} />
         <Placeholders items={task.placeholders} onRemove={canEdit ? (index) => void save({ placeholders: task.placeholders.filter((_, i) => i !== index) }) : undefined} />
-        {!task.voiceNote && !task.images.length && !task.placeholders.length && <p className="text-[13px] text-muted">None.</p>}
+        {!task.voiceNotes.length && !task.images.length && !task.placeholders.length && <p className="text-[13px] text-muted">None.</p>}
         {canEdit && (
           <details>
             <summary className="text-[13px] font-semibold text-accent">Add attachments</summary>
             <div className="mt-2 space-y-2">
-              <VoiceRecorder value={voice} onChange={setVoice} />
+              <VoiceRecorder value={voices} onChange={setVoices} max={LIMITS.voiceNotes - task.voiceNotes.length} />
               <ImagePicker files={files} onChange={(next) => setFiles(next.slice(0, LIMITS.images - task.images.length))} />
-              <button type="button" className="btn btn-primary" disabled={uploading || (!files.length && !voice)} onClick={() => void attach()}>
+              <button type="button" className="btn btn-primary" disabled={uploading || (!files.length && !voices.length)} onClick={() => void attach()}>
                 {uploading ? 'Uploading…' : 'Upload'}
               </button>
             </div>

@@ -150,23 +150,58 @@ describe('tasks and permissions', () => {
       title: 'Login button misaligned',
       priority: 'high',
       images: [{ url: 'https://example.test/a', publicId: `sam/${workspaceId}/photos/a` }],
-      voiceNote: { url: 'https://example.test/v', publicId: `sam/${workspaceId}/voice-notes/v`, duration: 42 },
+      voiceNotes: [{ url: 'https://example.test/v', publicId: `sam/${workspaceId}/voice-notes/v`, duration: 42 }],
     });
     expect(res.status).toBe(201);
     taskId = res.body.task.id;
-    expect(res.body.task.voiceNote.duration).toBe(42);
+    expect(res.body.task.voiceNotes[0].duration).toBe(42);
     expect((await live.next('task:created')).id).toBe(taskId);
   });
 
   it('accepts an iPhone voice note, trusting the recorder’s length, but not one over 30 minutes', async () => {
     const send = (duration: number) => owner.call('post', `/projects/${projectId}/tasks`).send({
-      dueDate: DUE, title: 'voice', voiceNote: { url: 'https://example.test/v', publicId: `sam/${workspaceId}/voice-notes/iphone`, duration },
+      dueDate: DUE, title: 'voice', voiceNotes: [{ url: 'https://example.test/v', publicId: `sam/${workspaceId}/voice-notes/iphone`, duration }],
     });
     const ok = await send(70);
     expect(ok.status).toBe(201);
-    expect(ok.body.task.voiceNote.duration).toBe(70);
+    expect(ok.body.task.voiceNotes[0].duration).toBe(70);
     expect((await send(15 * 60)).status).toBe(201);
     expect((await send(31 * 60)).status).toBe(400);
+  });
+
+  it('holds several voice notes, in order, and lets them be added and removed', async () => {
+    const note = (n: string, duration: number) => ({ url: `https://example.test/${n}`, publicId: `sam/${workspaceId}/voice-notes/${n}`, duration });
+    const made = await owner.call('post', `/projects/${projectId}/tasks`).send({
+      dueDate: DUE, title: 'several', voiceNotes: [note('one', 10), note('two', 20)],
+    });
+    expect(made.status).toBe(201);
+    expect(made.body.task.voiceNotes.map((v: any) => v.duration)).toEqual([10, 20]);
+    const id = made.body.task.id;
+
+    const added = await owner.call('patch', `/tasks/${id}`).send({ voiceNotes: [...made.body.task.voiceNotes, note('three', 30)] });
+    expect(added.status).toBe(200);
+    expect(added.body.task.voiceNotes).toHaveLength(3);
+
+    const removed = await owner.call('patch', `/tasks/${id}`).send({ voiceNotes: added.body.task.voiceNotes.filter((v: any) => !v.publicId.endsWith('/two')) });
+    expect(removed.body.task.voiceNotes.map((v: any) => v.duration)).toEqual([10, 30]);
+
+    const tooMany = Array.from({ length: 11 }, (_, i) => note(`n${i}`, 5));
+    expect((await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title: 'too many', voiceNotes: tooMany })).status).toBe(400);
+  });
+
+  it('still reads a task saved with the single voice note of earlier versions', async () => {
+    const made = await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title: 'old style' });
+    const id = made.body.task.id;
+    await mongoose.connection.collection('tasks').updateOne(
+      { _id: new mongoose.Types.ObjectId(id) },
+      { $set: { voiceNote: { url: 'https://example.test/old', publicId: `sam/${workspaceId}/voice-notes/old`, duration: 7 } } },
+    );
+    const read = await owner.call('get', `/tasks/${id}`);
+    expect(read.body.task.voiceNotes.map((v: any) => v.duration)).toEqual([7]);
+    const more = await owner.call('patch', `/tasks/${id}`).send({
+      voiceNotes: [...read.body.task.voiceNotes, { url: 'https://example.test/new', publicId: `sam/${workspaceId}/voice-notes/new`, duration: 9 }],
+    });
+    expect(more.body.task.voiceNotes.map((v: any) => v.duration)).toEqual([7, 9]);
   });
 
   it('requires a deadline and records when work is finished', async () => {
@@ -369,11 +404,11 @@ describe('files kept in the database', () => {
 
     const made = await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE,
       title: 'with files', assignees: [worker.id], priority: 'critical',
-      images: [first.body.media, second.body.media], voiceNote: { ...clip.body.media, duration: 3 },
+      images: [first.body.media, second.body.media], voiceNotes: [{ ...clip.body.media, duration: 3 }],
     });
     expect(made.status).toBe(201);
     expect(made.body.task.images).toHaveLength(2);
-    expect(made.body.task.voiceNote.duration).toBe(3);
+    expect(made.body.task.voiceNotes[0].duration).toBe(3);
 
     const url = made.body.task.images[0].url.replace('/api/v1', '');
     const file = await worker.call('get', url);

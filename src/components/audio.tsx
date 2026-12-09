@@ -44,13 +44,20 @@ const fileDuration = (url: string) =>
     probe.onerror = () => resolve(0);
   });
 
-export function VoiceRecorder({ value, onChange }: { value: Recording | null; onChange: (next: Recording | null) => void }) {
+/** Records or attaches voice notes, any number up to `max`; each one can be played back and removed. */
+export function VoiceRecorder({ value, onChange, max = LIMITS.voiceNotes }: {
+  value: Recording[]; onChange: (next: Recording[]) => void; max?: number;
+}) {
   const [seconds, setSeconds] = useState<number | null>(null);
   const [problem, setProblem] = useState('');
   const [supported, setSupported] = useState(true);
   const recorder = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setInterval>>(undefined);
   const mounted = useRef(true);
+  // A recording ends long after it starts, so it adds itself to the notes as they are by then.
+  const latest = useRef(value);
+  latest.current = value;
+  const full = value.length >= max;
 
   useEffect(() => {
     mounted.current = true;
@@ -61,6 +68,8 @@ export function VoiceRecorder({ value, onChange }: { value: Recording | null; on
       if (recorder.current?.state === 'recording') recorder.current.stop();
     };
   }, []);
+
+  const add = (note: Recording) => onChange([...latest.current, note].slice(0, max));
 
   async function start() {
     setProblem('');
@@ -74,7 +83,13 @@ export function VoiceRecorder({ value, onChange }: { value: Recording | null; on
       return;
     }
     const mimeType = MIME.find((m) => MediaRecorder.isTypeSupported(m));
-    const rec = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 64_000 });
+    let rec: MediaRecorder;
+    try {
+      rec = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 64_000 });
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      return setProblem('This browser cannot record audio. You can attach an audio file instead.');
+    }
     const chunks: Blob[] = [];
     const began = Date.now();
     rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
@@ -85,9 +100,14 @@ export function VoiceRecorder({ value, onChange }: { value: Recording | null; on
       setSeconds(null);
       const blob = new Blob(chunks, { type: rec.mimeType });
       const duration = Math.min((Date.now() - began) / 1000, LIMITS.voiceSeconds);
-      onChange({ blob, duration, url: URL.createObjectURL(blob) });
+      add({ blob, duration, url: URL.createObjectURL(blob) });
     };
-    rec.start();
+    try {
+      rec.start();
+    } catch {
+      stream.getTracks().forEach((t) => t.stop());
+      return setProblem('The microphone could not start. Try again, or attach an audio file.');
+    }
     recorder.current = rec;
     setSeconds(0);
     timer.current = setInterval(() => {
@@ -97,33 +117,50 @@ export function VoiceRecorder({ value, onChange }: { value: Recording | null; on
     }, 250);
   }
 
-  async function pick(file: File | undefined) {
-    if (!file) return;
+  async function pick(files: FileList | null) {
+    if (!files?.length) return;
     setProblem('');
-    const url = URL.createObjectURL(file);
-    const duration = await fileDuration(url);
-    if (file.size > LIMITS.audioBytes || duration > LIMITS.voiceSeconds) return setProblem(`Audio must be ${LIMITS.voiceSeconds / 60} minutes and ${LIMITS.audioBytes / 1048576} MB or less.`);
-    onChange({ blob: file, duration, url });
+    const room = max - latest.current.length;
+    const added: Recording[] = [];
+    for (const file of [...files].slice(0, room)) {
+      const url = URL.createObjectURL(file);
+      const duration = await fileDuration(url);
+      if (file.size > LIMITS.audioBytes || duration > LIMITS.voiceSeconds) {
+        setProblem(`Audio must be ${LIMITS.voiceSeconds / 60} minutes and ${LIMITS.audioBytes / 1048576} MB or less.`);
+        continue;
+      }
+      added.push({ blob: file, duration, url });
+    }
+    if (files.length > room) setProblem(`Up to ${LIMITS.voiceNotes} voice notes per task`);
+    if (added.length) onChange([...latest.current, ...added]);
   }
 
   return (
     <div className="space-y-2">
-      {value ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <AudioPlayer src={value.url} duration={value.duration} />
-          <button type="button" className="btn btn-danger" onClick={() => onChange(null)}>Discard</button>
-        </div>
-      ) : seconds !== null ? (
+      {value.length > 0 && (
+        <ul className="space-y-2">
+          {value.map((note, i) => (
+            <li key={note.url} className="flex flex-wrap items-center gap-2 animate-pop">
+              <AudioPlayer src={note.url} duration={note.duration} />
+              <button type="button" className="btn btn-danger" aria-label={`Discard voice note ${i + 1}`}
+                onClick={() => onChange(value.filter((_, j) => j !== i))}>Discard</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {seconds !== null ? (
         <div className="flex items-center gap-3">
           <button type="button" className="btn btn-primary" onClick={() => recorder.current?.stop()}><Icon name="stop" />Stop</button>
           <span role="timer" className="text-sm tabular-nums"><span className="mr-1 animate-pulse text-red-600">●</span>{clock(seconds)} / {clock(LIMITS.voiceSeconds)}</span>
         </div>
+      ) : full ? (
+        <p className="text-xs text-muted">That is the most voice notes one task can hold ({max}).</p>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          {supported && <button type="button" className="btn" onClick={() => void start()}><Icon name="mic" />Record voice note</button>}
+          {supported && <button type="button" className="btn" onClick={() => void start()}><Icon name="mic" />{value.length ? 'Record another' : 'Record voice note'}</button>}
           <label className="cursor-pointer text-xs text-muted underline focus-within:outline-2">
-            {supported ? 'or attach an audio file' : 'Attach an audio file'}
-            <input type="file" accept="audio/*" className="sr-only" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+            {value.length ? 'or attach more audio files' : supported ? 'or attach an audio file' : 'Attach an audio file'}
+            <input type="file" multiple accept="audio/*" className="sr-only" onChange={(e) => { void pick(e.target.files); e.target.value = ''; }} />
           </label>
         </div>
       )}

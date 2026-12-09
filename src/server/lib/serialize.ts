@@ -9,6 +9,11 @@ export function toMedia(m: any): MediaDto | null {
   return { url, publicId, duration, format, bytes, width, height };
 }
 
+/** A task's voice notes in order, with the single note that older tasks were saved with coming first. */
+export function voiceNotesOf(t: { voiceNote?: any; voiceNotes?: any[] | null }): any[] {
+  return [...(t.voiceNote?.publicId ? [t.voiceNote] : []), ...(t.voiceNotes ?? [])];
+}
+
 export const toUser = (u: { _id: unknown; name: string; email: string }): UserDto => ({
   id: String(u._id),
   name: u.name,
@@ -41,7 +46,7 @@ export const toTask = (t: TaskDoc): TaskDto => ({
   dueDate: iso(t.dueDate),
   reporterId: String(t.reporterId),
   images: t.images.map((i) => toMedia(i)!),
-  voiceNote: toMedia(t.voiceNote),
+  voiceNotes: voiceNotesOf(t).map((v) => toMedia(v)!),
   placeholders: (t.placeholders ?? []).map((p) => ({
     kind: p.kind,
     name: p.name,

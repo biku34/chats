@@ -224,7 +224,7 @@ function Composer({ workspaceId, members, meId, queue }: {
       )}
       {recording && (
         <div className="flex animate-rise flex-wrap items-center gap-2">
-          <VoiceRecorder value={voice} onChange={setVoice} />
+          <VoiceRecorder value={voice ? [voice] : []} onChange={(next) => setVoice(next[0] ?? null)} max={1} />
           {voice && (
             <button type="button" className="btn btn-primary" onClick={() => {
               const clip = voice;

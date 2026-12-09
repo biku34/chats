@@ -33,6 +33,8 @@ export const LIMITS = {
   /** A 30-minute voice note is about 15 MB at the recorder's quality; the rest is headroom for uploaded files. */
   audioBytes: 60 * 1024 * 1024,
   voiceSeconds: 30 * 60,
+  /** Voice notes one task can carry. */
+  voiceNotes: 10,
   messagePage: 50,
 };
 export const IMAGE_FORMATS = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
@@ -115,7 +117,7 @@ const taskFields = {
   labels: z.array(z.string().trim().min(1).max(30)).max(20),
   dueDate: z.string({ error: 'Choose a deadline' }).datetime({ error: 'Choose a deadline' }),
   images: z.array(mediaSchema).max(LIMITS.images),
-  voiceNote: mediaSchema.nullable(),
+  voiceNotes: z.array(mediaSchema).max(LIMITS.voiceNotes, `Up to ${LIMITS.voiceNotes} voice notes per task`),
   placeholders: z.array(placeholderSchema).max(LIMITS.images + 1),
 };
 
@@ -128,7 +130,7 @@ export const createTaskSchema = z.object({
   labels: taskFields.labels.default([]),
   dueDate: taskFields.dueDate,
   images: taskFields.images.default([]),
-  voiceNote: taskFields.voiceNote.default(null),
+  voiceNotes: taskFields.voiceNotes.default([]),
   placeholders: taskFields.placeholders.default([]),
 });
 export type CreateTaskInput = z.input<typeof createTaskSchema>;
@@ -198,7 +200,7 @@ export interface MediaDto {
 export interface TaskDto {
   id: string; projectId: string; workspaceId: string; key: string; title: string; description: string;
   priority: Priority; status: string; order: number; assignees: string[]; labels: string[];
-  dueDate: string | null; reporterId: string; images: MediaDto[]; voiceNote: MediaDto | null;
+  dueDate: string | null; reporterId: string; images: MediaDto[]; voiceNotes: MediaDto[];
   placeholders: Placeholder[]; commentCount: number; archived: boolean; createdAt: string; updatedAt: string;
   /** When it was last marked done. */
   doneAt: string | null;

@@ -307,7 +307,7 @@ const TaskCard = memo(function TaskCard({ task: t, admin, meId, nameOf, saving, 
           {t.description && t.description !== t.title && <p className="mt-1 whitespace-pre-line break-words text-sm text-muted">{t.description}</p>}
         </div>
         <ImageGrid images={t.images} />
-        {t.voiceNote && <AudioPlayer src={t.voiceNote.url} duration={t.voiceNote.duration} />}
+        {t.voiceNotes.map((n) => <AudioPlayer key={n.publicId} src={n.url} duration={n.duration} />)}
         <Placeholders items={t.placeholders} />
         {t.completion && (
           <div className="space-y-2 rounded-xl border border-emerald-500/25 bg-emerald-500/6 p-3">

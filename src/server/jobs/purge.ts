@@ -1,4 +1,5 @@
 import { Activity, Media, Message, Notification, Task } from '../models';
+import { voiceNotesOf } from '../lib/serialize';
 import { destroyAsset } from '../modules/uploads/cloudinary';
 
 const RETENTION_MS = 30 * 86_400_000;
@@ -14,7 +15,7 @@ export async function purgeTasks(tasks: any[]) {
   for (const task of tasks) {
     await destroyMessageAssets(await Message.find({ taskId: task._id }));
     for (const img of task.images) await destroyAsset(img.publicId, 'image');
-    if (task.voiceNote?.publicId) await destroyAsset(task.voiceNote.publicId, 'audio');
+    for (const note of voiceNotesOf(task)) await destroyAsset(note.publicId, 'audio');
     for (const img of task.completion?.images ?? []) await destroyAsset(img.publicId, 'image');
     await Promise.all([
       Message.deleteMany({ taskId: task._id }),
