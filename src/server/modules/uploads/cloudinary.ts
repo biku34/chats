@@ -81,12 +81,19 @@ export async function verifyAsset(input: MediaInput, workspaceId: string, kind: 
     logger.warn({ err }, 'asset lookup failed');
     throw badRequest('Uploaded file could not be verified');
   }
+  // The allowed formats are part of the signed upload, so Cloudinary has already refused anything else.
+  // The length is the recorder's own figure (checked against the limit by the request schema): phones
+  // write recordings, iPhone ones especially, with duration metadata that Cloudinary cannot rely on.
   const maxBytes = kind === 'image' ? LIMITS.imageBytes : LIMITS.audioBytes;
-  const formats = kind === 'image' ? IMAGE_FORMATS : AUDIO_FORMATS;
-  const duration = asset.duration ?? input.duration;
-  if (asset.bytes > maxBytes || !formats.includes(asset.format) || (duration ?? 0) > LIMITS.voiceSeconds + 2) {
+  if (asset.bytes > maxBytes) {
     await destroyAsset(input.publicId, kind);
-    throw badRequest('Uploaded file is too large, too long or an unsupported type');
+    throw badRequest(`That ${kind === 'image' ? 'picture' : 'recording'} is too large (the limit is ${Math.round(maxBytes / 1048576)} MB)`);
+  }
+  const reported = asset.duration && asset.duration < LIMITS.voiceSeconds * 4 ? asset.duration : undefined;
+  const duration = input.duration ?? reported;
+  if (kind === 'audio' && (duration ?? 0) > LIMITS.voiceSeconds + 2) {
+    await destroyAsset(input.publicId, kind);
+    throw badRequest(`Voice notes can be up to ${Math.round(LIMITS.voiceSeconds / 60)} minutes long`);
   }
   return {
     publicId: input.publicId,

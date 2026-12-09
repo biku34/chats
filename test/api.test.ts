@@ -75,7 +75,9 @@ beforeAll(async () => {
   setAssetFetcher(async (publicId, kind) => ({
     secure_url: `https://res.cloudinary.com/test-cloud/${publicId}`,
     bytes: publicId.endsWith('huge') ? 50_000_000 : 1000,
-    format: kind === 'image' ? 'png' : 'webm',
+    // iPhone recordings come back from Cloudinary with an unusual format and a meaningless duration.
+    format: publicId.endsWith('iphone') ? 'mov' : kind === 'image' ? 'png' : 'webm',
+    ...(publicId.endsWith('iphone') ? { duration: 99_999 } : {}),
   }));
   server = createServer(app);
   await new Promise<void>((r) => server.listen(0, r));
@@ -154,6 +156,16 @@ describe('tasks and permissions', () => {
     taskId = res.body.task.id;
     expect(res.body.task.voiceNote.duration).toBe(42);
     expect((await live.next('task:created')).id).toBe(taskId);
+  });
+
+  it('accepts an iPhone voice note, trusting the recorder’s length, but not one that is too long', async () => {
+    const send = (duration: number) => owner.call('post', `/projects/${projectId}/tasks`).send({
+      dueDate: DUE, title: 'voice', voiceNote: { url: 'https://example.test/v', publicId: `sam/${workspaceId}/voice-notes/iphone`, duration },
+    });
+    const ok = await send(70);
+    expect(ok.status).toBe(201);
+    expect(ok.body.task.voiceNote.duration).toBe(70);
+    expect((await send(400)).status).toBe(400);
   });
 
   it('requires a deadline and records when work is finished', async () => {
