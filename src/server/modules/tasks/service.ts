@@ -1,3 +1,4 @@
+import type { Types } from 'mongoose';
 import { PRIORITY_LABELS, type CreateTaskData, type MediaInput, type Priority, type UpdateTaskInput } from '@/shared';
 import { badRequest, forbidden, notFound } from '../../lib/errors';
 import { toMedia, toTask } from '../../lib/serialize';
@@ -20,9 +21,9 @@ function assertMembers(workspace: WorkspaceDoc, ids: string[]) {
   if (ids.some((id) => !members.has(id))) throw badRequest('Assignees must belong to the workspace');
 }
 
-const live = (projectId: unknown, status: string) => ({ projectId, status, deletedAt: null });
+const live = (projectId: Types.ObjectId, status: string) => ({ projectId, status, deletedAt: null });
 
-async function endOfColumn(projectId: unknown, status: string) {
+async function endOfColumn(projectId: Types.ObjectId, status: string) {
   const last = await Task.findOne(live(projectId, status), { order: 1 }).sort({ order: -1 });
   return (last?.order ?? 0) + ORDER_STEP;
 }
