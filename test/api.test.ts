@@ -5,6 +5,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/server/app';
 import { env } from '../src/server/config/env';
+import { setCacheClient } from '../src/server/lib/cache';
+import { Task } from '../src/server/models';
 import { setAssetFetcher } from '../src/server/modules/uploads/cloudinary';
 
 const app = createApp();
@@ -289,6 +291,94 @@ describe('tasks and permissions', () => {
     expect((await owner.call('get', `/projects/${projectId}/tasks?q=.*`)).body.tasks).toHaveLength(0);
     const stats = (await owner.call('get', `/projects/${projectId}/stats`)).body.stats;
     expect(stats.byPriority.high).toBe(1);
+  });
+});
+
+/** A stand-in for Redis that keeps values in memory, so the cache can be exercised without a network. */
+function fakeRedis() {
+  const store = new Map<string, unknown>();
+  return {
+    store,
+    pipeline() {
+      const keys: string[] = [];
+      const batch = { get: (key: string) => { keys.push(key); return batch; }, exec: async () => keys.map((k) => store.get(k) ?? null) };
+      return batch;
+    },
+    set: async (key: string, value: unknown) => { store.set(key, JSON.parse(JSON.stringify(value))); },
+    incr: async (key: string) => { const next = Number(store.get(key) ?? 0) + 1; store.set(key, next); return next; },
+    expire: async () => 1,
+  };
+}
+
+describe('read cache', () => {
+  const cache = fakeRedis();
+  const dashboard = async (who: Client) => (await who.call('get', `/workspaces/${workspaceId}/dashboard`)).body;
+  const reads = () => vi.spyOn(Task, 'find');
+
+  beforeAll(() => setCacheClient(cache));
+  afterAll(() => setCacheClient(null));
+
+  it('serves the dashboard from the cache until something changes', async () => {
+    await dashboard(owner);
+    const spy = reads();
+    const again = await dashboard(owner);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+
+    const made = await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title: 'cache fresh', assignees: [member.id] });
+    const after = await dashboard(owner);
+    expect(after.open.length).toBe(again.open.length + 1);
+    expect(after.open.some((t: any) => t.id === made.body.task.id)).toBe(true);
+  });
+
+  it('shows a change at once, whoever makes it', async () => {
+    const made = await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title: 'cache move', assignees: [member.id] });
+    const id = made.body.task.id;
+    await dashboard(owner);
+    await dashboard(member);
+
+    expect((await member.call('patch', `/tasks/${id}/move`).send({ status: 'done' })).status).toBe(200);
+    expect((await dashboard(owner)).done.some((t: any) => t.id === id)).toBe(true);
+    expect((await dashboard(member)).open.some((t: any) => t.id === id)).toBe(false);
+
+    expect((await owner.call('patch', `/tasks/${id}`).send({ title: 'cache renamed' })).status).toBe(200);
+    expect((await dashboard(owner)).done.find((t: any) => t.id === id).title).toBe('cache renamed');
+
+    expect((await owner.call('delete', `/tasks/${id}`)).status).toBe(204);
+    expect((await dashboard(owner)).done.some((t: any) => t.id === id)).toBe(false);
+  });
+
+  it('keeps a separate copy for each member, so nobody sees another person’s work', async () => {
+    const mine = await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title: 'cache mine', assignees: [member.id] });
+    const owners = await dashboard(owner);
+    const members = await dashboard(member);
+    expect(owners.open.some((t: any) => t.id === mine.body.task.id)).toBe(true);
+    expect(members.open.every((t: any) => t.assignees.includes(member.id))).toBe(true);
+    // Cached copies, read back in the other order, must not leak across people.
+    expect((await dashboard(member)).open.length).toBe(members.open.length);
+    expect((await dashboard(owner)).open.length).toBe(owners.open.length);
+    expect(owners.open.length).toBeGreaterThan(members.open.length);
+  });
+
+  it('drops a removed member from cached tasks and from the member list', async () => {
+    const temp = await client('temp');
+    await invite(temp, 'member');
+    const made = await owner.call('post', `/projects/${projectId}/tasks`).send({ dueDate: DUE, title: 'cache temp', assignees: [temp.id] });
+    const before = await dashboard(owner);
+    expect(before.members.some((m: any) => m.userId === temp.id)).toBe(true);
+    expect(before.open.find((t: any) => t.id === made.body.task.id).assignees).toEqual([temp.id]);
+
+    expect((await owner.call('delete', `/workspaces/${workspaceId}/members/${temp.id}`)).status).toBe(204);
+    const after = await dashboard(owner);
+    expect(after.members.some((m: any) => m.userId === temp.id)).toBe(false);
+    expect(after.open.find((t: any) => t.id === made.body.task.id).assignees).toEqual([]);
+  });
+
+  it('adds a new member to the cached list', async () => {
+    await dashboard(owner);
+    const fresh = await client('fresh');
+    await invite(fresh, 'member');
+    expect((await dashboard(owner)).members.some((m: any) => m.userId === fresh.id)).toBe(true);
   });
 });
 

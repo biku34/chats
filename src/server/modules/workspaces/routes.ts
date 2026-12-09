@@ -7,6 +7,7 @@ import {
 import { appUrl, isTest } from '../../config/env';
 import { purgeTasks } from '../../jobs/purge';
 import { atLeast, roleOf, workspaceAccess } from '../../lib/access';
+import { bumpVersion, cached } from '../../lib/cache';
 import { domainOf, onDomain } from '../../lib/domain';
 import { badRequest, conflict, forbidden, notFound } from '../../lib/errors';
 import { toProject, toTask } from '../../lib/serialize';
@@ -67,7 +68,13 @@ workspaceRouter.delete(
   }),
 );
 
-async function membersOf(workspace: WorkspaceDoc): Promise<MemberDto[]> {
+const CACHE_SECONDS = 120;
+
+/** Cached until someone joins, leaves or changes role (those writes bump the workspace). */
+const membersOf = (workspace: WorkspaceDoc): Promise<MemberDto[]> =>
+  cached(`workspace:${workspace.id}`, 'members', CACHE_SECONDS, () => readMembers(workspace));
+
+async function readMembers(workspace: WorkspaceDoc): Promise<MemberDto[]> {
   const users = await User.find({ _id: { $in: workspace.members.map((m) => m.userId) } }, { name: 1, email: 1 }).lean();
   const byId = new Map(users.map((u) => [String(u._id), u]));
   return workspace.members.flatMap((m) => {
@@ -98,20 +105,17 @@ workspaceRouter.get(
       return;
     }
     const base = { projectId: project._id, deletedAt: null, archived: false, ...(role === 'member' ? { assignees: req.userId } : {}) };
-    const [members, open, done, doneTotal] = await Promise.all([
-      membersOf(workspace),
-      Task.find({ ...base, status: { $ne: 'done' } }).sort({ updatedAt: -1 }).limit(500),
-      Task.find({ ...base, status: 'done' }).sort({ updatedAt: -1 }).limit(DONE_PAGE),
-      Task.countDocuments({ ...base, status: 'done' }),
-    ]);
-    res.json({
-      project: toProject(project as never),
-      role,
-      members,
-      open: open.map((t) => toTask(t as never)),
-      done: done.map((t) => toTask(t as never)),
-      doneTotal,
-    } satisfies DashboardDto);
+    // Members only see their own tasks, so each of them has a copy of their own; everyone else shares one.
+    const lists = cached(`project:${project.id}`, `dashboard:${role === 'member' ? req.userId : 'all'}`, CACHE_SECONDS, async () => {
+      const [open, done, doneTotal] = await Promise.all([
+        Task.find({ ...base, status: { $ne: 'done' } }).sort({ updatedAt: -1 }).limit(500),
+        Task.find({ ...base, status: 'done' }).sort({ updatedAt: -1 }).limit(DONE_PAGE),
+        Task.countDocuments({ ...base, status: 'done' }),
+      ]);
+      return { open: open.map((t) => toTask(t as never)), done: done.map((t) => toTask(t as never)), doneTotal };
+    });
+    const [members, tasks] = await Promise.all([membersOf(workspace), lists]);
+    res.json({ project: toProject(project as never), role, members, ...tasks } satisfies DashboardDto);
   }),
 );
 
@@ -142,6 +146,7 @@ async function join(workspace: WorkspaceDoc, userId: string, role: Role, actorId
     { _id: workspace._id, 'members.userId': { $ne: userId } },
     { $push: { members: { userId, role } } },
   );
+  await bumpVersion(`workspace:${workspace.id}`);
   await Audit.create({ workspaceId: workspace._id, actorId, action: 'member.added', targetId: userId, to: role });
   await accessChanged(userId);
 }
@@ -224,6 +229,7 @@ workspaceRouter.post(
       { _id: invite.workspaceId, 'members.userId': { $ne: user._id } },
       { $push: { members: { userId: user._id, role: invite.role } } },
     );
+    await bumpVersion(`workspace:${invite.workspaceId}`);
     invite.acceptedAt = new Date();
     await invite.save();
     await Audit.create({ workspaceId: invite.workspaceId, actorId: req.userId, action: 'member.joined', targetId: req.userId, to: invite.role });
@@ -248,6 +254,7 @@ workspaceRouter.patch(
     const from = member.role;
     member.role = role;
     await workspace.save();
+    await bumpVersion(`workspace:${workspace.id}`);
     await Audit.create({ workspaceId: workspace._id, actorId: req.userId, action: 'member.role', targetId, from, to: role });
     await accessChanged(targetId);
     res.status(204).end();
@@ -265,6 +272,11 @@ workspaceRouter.delete(
     if (!member) throw notFound('Member');
     await Workspace.updateOne({ _id: workspace._id }, { $pull: { members: { userId: targetId } } });
     await Task.updateMany({ workspaceId: workspace._id }, { $pull: { assignees: targetId } });
+    // That edit announces nothing, so the cached task lists of the workspace's projects are retired by hand.
+    await Promise.all([
+      bumpVersion(`workspace:${workspace.id}`),
+      ...(await Project.distinct('_id', { workspaceId: workspace._id })).map((id) => bumpVersion(`project:${id}`)),
+    ]);
     await Audit.create({ workspaceId: workspace._id, actorId: req.userId, action: 'member.removed', targetId, from: member.role });
     await accessChanged(targetId);
     res.status(204).end();

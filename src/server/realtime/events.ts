@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import { bumpVersion } from '../lib/cache';
 import { logger } from '../lib/logger';
 import { redis } from '../lib/redis';
 import { LiveEvent } from '../models';
@@ -19,6 +20,8 @@ export async function emit(room: string, event: string, payload: unknown) {
   const createdAt = new Date();
   const feed: Feed = { id: String(_id), room, event, payload, at: createdAt.getTime() };
   await Promise.all([
+    // Every change to a project's tasks is announced on its room, so that is where cached reads go stale.
+    room.startsWith('project:') ? bumpVersion(room) : undefined,
     LiveEvent.create({ _id, room, event, payload, createdAt }),
     redis?.publish(CHANNEL, feed).catch((err) => logger.warn({ err }, 'live publish failed')),
   ]);
